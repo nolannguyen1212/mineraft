@@ -1,4 +1,4 @@
-module github.com/nolannguyen1212/miniraft
+module github.com/nolannguyen1212/mineraft
 
 go 1.26.4
 

@@ -8,10 +8,10 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/nolannguyen1212/miniraft/internal/config"
-	"github.com/nolannguyen1212/miniraft/internal/logger"
-	"github.com/nolannguyen1212/miniraft/internal/raft"
-	"github.com/nolannguyen1212/miniraft/internal/transport"
+	"github.com/nolannguyen1212/mineraft/internal/config"
+	"github.com/nolannguyen1212/mineraft/internal/logger"
+	"github.com/nolannguyen1212/mineraft/internal/raft"
+	"github.com/nolannguyen1212/mineraft/internal/transport"
 )
 
 type Server struct {

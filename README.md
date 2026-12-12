@@ -1,4 +1,4 @@
-# miniraft
+# mineraft
 
 A Go implementation of the [Raft](https://raft.github.io/) consensus algorithm. Nodes talk to each other over gRPC, elect a leader, and keep it in charge with heartbeats.
 

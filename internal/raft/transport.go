@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	raftv1 "github.com/nolannguyen1212/miniraft/proto/raft/v1"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 var ErrUnreachable = errors.New("peer is unreachable")

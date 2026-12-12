@@ -267,7 +267,7 @@ const file_raft_v1_raft_proto_rawDesc = "" +
 	"\vRaftService\x12H\n" +
 	"\vRequestVote\x12\x1b.raft.v1.RequestVoteRequest\x1a\x1c.raft.v1.RequestVoteResponse\x12B\n" +
 	"\tHeartbeat\x12\x19.raft.v1.HeartbeatRequest\x1a\x1a.raft.v1.HeartbeatResponseB\x8f\x01\n" +
-	"\vcom.raft.v1B\tRaftProtoP\x01Z8github.com/nolannguyen1212/miniraft/proto/raft/v1;raftv1\xa2\x02\x03RXX\xaa\x02\aRaft.V1\xca\x02\aRaft\\V1\xe2\x02\x13Raft\\V1\\GPBMetadata\xea\x02\bRaft::V1b\x06proto3"
+	"\vcom.raft.v1B\tRaftProtoP\x01Z8github.com/nolannguyen1212/mineraft/proto/raft/v1;raftv1\xa2\x02\x03RXX\xaa\x02\aRaft.V1\xca\x02\aRaft\\V1\xe2\x02\x13Raft\\V1\\GPBMetadata\xea\x02\bRaft::V1b\x06proto3"
 
 var (
 	file_raft_v1_raft_proto_rawDescOnce sync.Once

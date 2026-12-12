@@ -3,7 +3,7 @@ package raft
 import (
 	"testing"
 
-	raftv1 "github.com/nolannguyen1212/miniraft/proto/raft/v1"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 func TestHeartbeat(t *testing.T) {

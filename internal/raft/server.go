@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	raftv1 "github.com/nolannguyen1212/miniraft/proto/raft/v1"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 type Config struct {

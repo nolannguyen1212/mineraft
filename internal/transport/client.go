@@ -9,8 +9,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/nolannguyen1212/miniraft/internal/raft"
-	raftv1 "github.com/nolannguyen1212/miniraft/proto/raft/v1"
+	"github.com/nolannguyen1212/mineraft/internal/raft"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 type Client struct {

@@ -4,9 +4,9 @@ import (
 	"context"
 	"os"
 
-	"github.com/nolannguyen1212/miniraft/internal/config"
-	"github.com/nolannguyen1212/miniraft/internal/logger"
-	"github.com/nolannguyen1212/miniraft/internal/server"
+	"github.com/nolannguyen1212/mineraft/internal/config"
+	"github.com/nolannguyen1212/mineraft/internal/logger"
+	"github.com/nolannguyen1212/mineraft/internal/server"
 )
 
 func main() {

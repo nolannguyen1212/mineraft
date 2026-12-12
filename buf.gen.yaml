@@ -3,7 +3,7 @@ managed:
   enabled: true
   override:
     - file_option: go_package_prefix
-      value: github.com/nolannguyen1212/miniraft/proto
+      value: github.com/nolannguyen1212/mineraft/proto
 plugins:
   - local: protoc-gen-go
     out: proto

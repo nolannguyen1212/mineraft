@@ -5,7 +5,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	raftv1 "github.com/nolannguyen1212/miniraft/proto/raft/v1"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 func newNodeWithLog(t *testing.T, terms ...int64) *Node {

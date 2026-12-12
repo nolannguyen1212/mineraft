@@ -1,4 +1,4 @@
-BINARY := miniraft
+BINARY := mineraft
 BIN_DIR := bin
 
 .DEFAULT_GOAL := help
@@ -9,10 +9,10 @@ help: ## show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "%-10s %s\n", $$1, $$2}'
 
 build: ## build BINARY
-	go build -o $(BIN_DIR)/$(BINARY) ./cmd/miniraft
+	go build -o $(BIN_DIR)/$(BINARY) ./cmd/mineraft
 
 run: ## run server
-	go run ./cmd/miniraft
+	go run ./cmd/mineraft
 
 proto: ## run protobuf gen
 	buf generate

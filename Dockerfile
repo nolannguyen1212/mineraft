@@ -6,10 +6,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 go build -o /miniraft ./cmd/miniraft
+RUN CGO_ENABLED=0 go build -o /mineraft ./cmd/mineraft
 
 FROM alpine:3
 
-COPY --from=build /miniraft /miniraft
+COPY --from=build /mineraft /mineraft
 
-ENTRYPOINT ["/miniraft"]
+ENTRYPOINT ["/mineraft"]

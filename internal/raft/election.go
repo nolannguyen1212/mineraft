@@ -3,7 +3,7 @@ package raft
 import (
 	"slices"
 
-	raftv1 "github.com/nolannguyen1212/miniraft/proto/raft/v1"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 func (n *Node) StartElection() *raftv1.RequestVoteRequest {
