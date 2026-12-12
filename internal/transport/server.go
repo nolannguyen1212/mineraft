@@ -29,11 +29,11 @@ func (h *Handler) RequestVote(
 	return h.server.HandleVoteRequest(req), nil
 }
 
-func (h *Handler) Heartbeat(
+func (h *Handler) AppendEntries(
 	_ context.Context,
-	req *raftv1.HeartbeatRequest,
-) (*raftv1.HeartbeatResponse, error) {
-	return h.server.HandleHeartbeat(req), nil
+	req *raftv1.AppendEntriesRequest,
+) (*raftv1.AppendEntriesResponse, error) {
+	return h.server.HandleAppendEntries(req), nil
 }
 
 func NewGRPCServer(server *raft.Server) *grpc.Server {

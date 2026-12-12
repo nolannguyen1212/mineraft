@@ -66,11 +66,11 @@ func (c *Client) RequestVote(
 	return resp, nil
 }
 
-func (c *Client) Heartbeat(
+func (c *Client) AppendEntries(
 	ctx context.Context,
 	nodeID raft.NodeID,
-	req *raftv1.HeartbeatRequest,
-) (*raftv1.HeartbeatResponse, error) {
+	req *raftv1.AppendEntriesRequest,
+) (*raftv1.AppendEntriesResponse, error) {
 	peer, ok := c.peers[nodeID]
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown peer %s", raft.ErrUnreachable, nodeID)
@@ -79,7 +79,7 @@ func (c *Client) Heartbeat(
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	resp, err := peer.Heartbeat(ctx, req)
+	resp, err := peer.AppendEntries(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", raft.ErrUnreachable, err)
 	}
