@@ -35,7 +35,7 @@ func NewServer(node *Node, transport Transport, cfg Config) *Server {
 
 func (s *Server) Start(ctx context.Context) {
 	go s.runElection(ctx)
-	go s.runHeartbeat(ctx)
+	go s.runReplication(ctx)
 }
 
 func (s *Server) Status() Status {
@@ -43,6 +43,13 @@ func (s *Server) Status() Status {
 	defer s.mu.Unlock()
 
 	return s.node.Status()
+}
+
+func (s *Server) Propose(command []byte) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.node.Propose(command)
 }
 
 func (s *Server) HandleVoteRequest(req *raftv1.RequestVoteRequest) *raftv1.RequestVoteResponse {
@@ -57,11 +64,11 @@ func (s *Server) HandleVoteRequest(req *raftv1.RequestVoteRequest) *raftv1.Reque
 	return resp
 }
 
-func (s *Server) HandleHeartbeat(req *raftv1.HeartbeatRequest) *raftv1.HeartbeatResponse {
+func (s *Server) HandleAppendEntries(req *raftv1.AppendEntriesRequest) *raftv1.AppendEntriesResponse {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	resp := s.node.HandleHeartbeat(req)
+	resp := s.node.HandleAppendEntries(req)
 	if resp.GetTerm() == req.GetTerm() {
 		s.restartElectionTimer()
 	}
@@ -117,45 +124,40 @@ func (s *Server) startElection(ctx context.Context) {
 	}
 }
 
-func (s *Server) runHeartbeat(ctx context.Context) {
+func (s *Server) runReplication(ctx context.Context) {
 	ticker := time.NewTicker(s.cfg.HeartbeatInterval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ticker.C:
-			s.sendHeartbeats(ctx)
+			s.replicate(ctx)
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-func (s *Server) sendHeartbeats(ctx context.Context) {
+func (s *Server) replicate(ctx context.Context) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	if s.node.state != Leader {
-		s.mu.Unlock()
 		return
 	}
 
-	req := s.node.Heartbeat()
-	peers := slices.Clone(s.node.peers)
-
-	s.mu.Unlock()
-
-	for _, nodeID := range peers {
-		go s.sendHeartbeat(ctx, nodeID, req)
+	for _, nodeID := range s.node.peers {
+		go s.sendAppendEntries(ctx, nodeID, s.node.AppendEntriesFor(nodeID))
 	}
 }
 
-func (s *Server) sendHeartbeat(ctx context.Context, nodeID NodeID, req *raftv1.HeartbeatRequest) {
-	resp, err := s.transport.Heartbeat(ctx, nodeID, req)
+func (s *Server) sendAppendEntries(ctx context.Context, nodeID NodeID, req *raftv1.AppendEntriesRequest) {
+	resp, err := s.transport.AppendEntries(ctx, nodeID, req)
 	if err != nil {
 		return
 	}
 
 	s.mu.Lock()
-	s.node.HandleHeartbeatResponse(resp)
+	s.node.HandleAppendEntriesResponse(nodeID, req, resp)
 	s.mu.Unlock()
 }

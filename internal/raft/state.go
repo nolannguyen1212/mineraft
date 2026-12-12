@@ -42,4 +42,16 @@ func (n *Node) becomeCandidate() {
 
 func (n *Node) becomeLeader() {
 	n.state = Leader
+
+	next := n.log.Last().index + 1
+	n.nextIndex = make(map[NodeID]int64, len(n.peers))
+	n.matchIndex = make(map[NodeID]int64, len(n.peers))
+
+	for _, peer := range n.peers {
+		n.nextIndex[peer] = next
+		n.matchIndex[peer] = 0
+	}
+
+	n.log.AppendCommand(n.term, nil)
+	n.advanceCommitIndex()
 }
