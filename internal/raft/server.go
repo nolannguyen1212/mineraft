@@ -146,17 +146,27 @@ func (s *Server) startElection(ctx context.Context) {
 
 	s.mu.Unlock()
 
-	for _, nodeID := range peers {
-		resp, err := s.transport.RequestVote(ctx, nodeID, req)
-		if err != nil {
-			continue
-		}
+	var wg sync.WaitGroup
 
-		s.mu.Lock()
-		s.node.HandleVoteResponse(resp)
-		s.persistOrLog()
-		s.mu.Unlock()
+	for _, nodeID := range peers {
+		wg.Go(func() {
+			s.requestVote(ctx, nodeID, req)
+		})
 	}
+
+	wg.Wait()
+}
+
+func (s *Server) requestVote(ctx context.Context, nodeID NodeID, req *raftv1.RequestVoteRequest) {
+	resp, err := s.transport.RequestVote(ctx, nodeID, req)
+	if err != nil {
+		return
+	}
+
+	s.mu.Lock()
+	s.node.HandleVoteResponse(resp)
+	s.persistOrLog()
+	s.mu.Unlock()
 }
 
 func (s *Server) runHeartbeat(ctx context.Context) {

@@ -3,6 +3,7 @@ package raft
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
@@ -38,6 +39,7 @@ func (f *fakeStore) last() PersistentState {
 }
 
 type recordingTransport struct {
+	mu         sync.Mutex
 	store      *fakeStore
 	atVoteCall []PersistentState
 }
@@ -47,6 +49,9 @@ func (r *recordingTransport) RequestVote(
 	_ NodeID,
 	_ *raftv1.RequestVoteRequest,
 ) (*raftv1.RequestVoteResponse, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
 	r.atVoteCall = append(r.atVoteCall, r.store.last())
 
 	return nil, ErrUnreachable

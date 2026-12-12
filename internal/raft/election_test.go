@@ -1,7 +1,10 @@
 package raft
 
 import (
+	"context"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -426,5 +429,58 @@ func TestHandleVoteResponseIgnoredWhenNotCandidate(t *testing.T) {
 
 	if got := node.Status().State; got != Follower {
 		t.Fatalf("state = %v, want %v", got, Follower)
+	}
+}
+
+type barrierTransport struct {
+	peers    int64
+	arrived  atomic.Int64
+	released chan struct{}
+}
+
+func (b *barrierTransport) RequestVote(
+	_ context.Context,
+	nodeID NodeID,
+	req *raftv1.RequestVoteRequest,
+) (*raftv1.RequestVoteResponse, error) {
+	if b.arrived.Add(1) == b.peers {
+		close(b.released)
+	}
+
+	select {
+	case <-b.released:
+		return &raftv1.RequestVoteResponse{
+			Term:        req.GetTerm(),
+			VoterId:     nodeID,
+			VoteGranted: true,
+		}, nil
+	case <-time.After(2 * time.Second):
+		return nil, ErrUnreachable
+	}
+}
+
+func (b *barrierTransport) Heartbeat(
+	context.Context,
+	NodeID,
+	*raftv1.HeartbeatRequest,
+) (*raftv1.HeartbeatResponse, error) {
+	return nil, ErrUnreachable
+}
+
+func TestElectionAsksEveryPeerAtTheSameTime(t *testing.T) {
+	transport := &barrierTransport{
+		peers:    2,
+		released: make(chan struct{}),
+	}
+	server := NewServer(NewNode("a", []NodeID{"b", "c"}), transport, &fakeStore{}, Config{})
+
+	start := time.Now()
+	server.startElection(context.Background())
+
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("election took %v, want requests sent in parallel", elapsed)
+	}
+	if got := server.Status().State; got != Leader {
+		t.Fatalf("state = %v, want %v", got, Leader)
 	}
 }
