@@ -31,6 +31,7 @@ Configuration is through environment variables, all optional.
 | `NODE_ID` | random uuid | Node id, must match the id other nodes use for it |
 | `ADDR` | `:8080` | gRPC listen address |
 | `PEERS` | empty | Other nodes as `id=addr`, comma separated |
+| `DATA_DIR` | `data` | Directory where a node saves its term and vote as `<NODE_ID>.json`, so set `NODE_ID` to keep them across restarts |
 | `ELECTION_TIMEOUT` | `300ms` | Base election timeout, randomized between `T` and `2T` |
 | `HEARTBEAT_INTERVAL` | `50ms` | How often the leader sends heartbeats |
 | `RPC_TIMEOUT` | `100ms` | Timeout of one call to a peer |
