@@ -10,13 +10,9 @@ func (n *Node) StartElection() *raftv1.RequestVoteRequest {
 	n.becomeCandidate()
 	n.becomeLeaderIfQuorum()
 
-	last := n.log.Last()
-
 	return &raftv1.RequestVoteRequest{
-		Term:         n.term,
-		CandidateId:  n.id,
-		LastLogIndex: last.index,
-		LastLogTerm:  last.term,
+		Term:        n.term,
+		CandidateId: n.id,
 	}
 }
 
@@ -68,7 +64,7 @@ func (n *Node) canGrantVote(req *raftv1.RequestVoteRequest) bool {
 		return false
 	}
 
-	return n.log.IsUpToDate(req.GetLastLogTerm(), req.GetLastLogIndex())
+	return true
 }
 
 func (n *Node) becomeLeaderIfQuorum() {

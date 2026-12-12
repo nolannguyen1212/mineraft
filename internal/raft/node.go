@@ -18,11 +18,6 @@ type Node struct {
 	state         NodeState
 	votedFor      NodeID
 	votesReceived map[NodeID]bool
-
-	log         *RaftLog
-	commitIndex int64
-	nextIndex   map[NodeID]int64
-	matchIndex  map[NodeID]int64
 }
 
 func NewNode(id NodeID, peers []NodeID) *Node {
@@ -34,24 +29,19 @@ func NewNode(id NodeID, peers []NodeID) *Node {
 		id:    id,
 		peers: slices.Clone(peers),
 		state: Follower,
-		log:   NewRaftLog(),
 	}
 }
 
 type Status struct {
-	ID          NodeID
-	Term        int64
-	State       NodeState
-	LastIndex   int64
-	CommitIndex int64
+	ID    NodeID
+	Term  int64
+	State NodeState
 }
 
 func (n *Node) Status() Status {
 	return Status{
-		ID:          n.id,
-		Term:        n.term,
-		State:       n.state,
-		LastIndex:   n.log.Last().index,
-		CommitIndex: n.commitIndex,
+		ID:    n.id,
+		Term:  n.term,
+		State: n.state,
 	}
 }
