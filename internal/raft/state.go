@@ -1,5 +1,7 @@
 package raft
 
+import "log/slog"
+
 type NodeState int
 
 const (
@@ -30,6 +32,10 @@ func (n *Node) observeTerm(term int64) {
 }
 
 func (n *Node) becomeFollower() {
+	if n.state != Follower {
+		slog.Info("became follower", "id", n.id, "term", n.term)
+	}
+
 	n.state = Follower
 }
 
@@ -38,8 +44,12 @@ func (n *Node) becomeCandidate() {
 	n.state = Candidate
 	n.votedFor = n.id
 	n.votesReceived = map[NodeID]bool{n.id: true}
+
+	slog.Info("became candidate", "id", n.id, "term", n.term)
 }
 
 func (n *Node) becomeLeader() {
 	n.state = Leader
+
+	slog.Info("became leader", "id", n.id, "term", n.term)
 }

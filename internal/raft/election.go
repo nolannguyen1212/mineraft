@@ -1,6 +1,7 @@
 package raft
 
 import (
+	"log/slog"
 	"slices"
 
 	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
@@ -23,6 +24,8 @@ func (n *Node) HandleVoteRequest(req *raftv1.RequestVoteRequest) *raftv1.Request
 
 	if granted {
 		n.votedFor = req.GetCandidateId()
+
+		slog.Info("granted vote", "id", n.id, "candidate", req.GetCandidateId(), "term", n.term)
 	}
 
 	return &raftv1.RequestVoteResponse{
