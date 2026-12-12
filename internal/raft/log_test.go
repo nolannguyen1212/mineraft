@@ -26,8 +26,7 @@ func newLogWithTerms(t *testing.T, terms ...int64) *RaftLog {
 func TestNewRaftLogStartsWithSentinel(t *testing.T) {
 	log := NewRaftLog()
 
-	got := log.Last()
-	if got.index != sentinelEntry.index || got.term != sentinelEntry.term {
+	if got := log.Last(); got != sentinelEntry {
 		t.Fatalf("last = %+v, want %+v", got, sentinelEntry)
 	}
 }
@@ -228,105 +227,6 @@ func TestUpToDate(t *testing.T) {
 
 			if got := log.IsUpToDate(tt.lastTerm, tt.lastIndex); got != tt.want {
 				t.Fatalf("IsUpToDate(%d, %d) = %v, want %v", tt.lastTerm, tt.lastIndex, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAppendCommand(t *testing.T) {
-	log := newLogWithTerms(t, 1)
-
-	entry := log.AppendCommand(2, []byte("set"))
-
-	if entry.index != 2 {
-		t.Fatalf("index = %d, want 2", entry.index)
-	}
-	if entry.term != 2 {
-		t.Fatalf("term = %d, want 2", entry.term)
-	}
-	if string(entry.command) != "set" {
-		t.Fatalf("command = %q, want %q", entry.command, "set")
-	}
-	if got := log.Last(); got.index != 2 {
-		t.Fatalf("last index = %d, want 2", got.index)
-	}
-}
-
-func TestTruncateFrom(t *testing.T) {
-	tests := []struct {
-		name     string
-		index    int64
-		wantLast int64
-	}{
-		{
-			name:     "middle entry",
-			index:    2,
-			wantLast: 1,
-		},
-		{
-			name:     "first entry",
-			index:    1,
-			wantLast: 0,
-		},
-		{
-			name:     "sentinel is never removed",
-			index:    0,
-			wantLast: 3,
-		},
-		{
-			name:     "beyond last entry",
-			index:    4,
-			wantLast: 3,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			log := newLogWithTerms(t, 1, 1, 2)
-
-			log.TruncateFrom(tt.index)
-
-			if got := log.Last().index; got != tt.wantLast {
-				t.Fatalf("last index = %d, want %d", got, tt.wantLast)
-			}
-		})
-	}
-}
-
-func TestEntriesFrom(t *testing.T) {
-	log := newLogWithTerms(t, 1, 1, 2)
-
-	tests := []struct {
-		name      string
-		index     int64
-		wantCount int
-	}{
-		{
-			name:      "from first entry",
-			index:     1,
-			wantCount: 3,
-		},
-		{
-			name:      "from last entry",
-			index:     3,
-			wantCount: 1,
-		},
-		{
-			name:      "past last entry",
-			index:     4,
-			wantCount: 0,
-		},
-		{
-			name:      "sentinel is excluded",
-			index:     0,
-			wantCount: 0,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := len(log.EntriesFrom(tt.index)); got != tt.wantCount {
-				t.Fatalf("entries from %d = %d, want %d", tt.index, got, tt.wantCount)
 			}
 		})
 	}

@@ -1,16 +1,12 @@
 package raft
 
-import (
-	"errors"
-	"slices"
-)
+import "errors"
 
 var ErrLogIndexGap = errors.New("log index is not contiguous")
 
 type LogEntry struct {
-	index   int64
-	term    int64
-	command []byte
+	index int64
+	term  int64
 }
 
 var sentinelEntry = LogEntry{
@@ -34,34 +30,6 @@ func (r *RaftLog) Append(entry LogEntry) error {
 	}
 	r.entries = append(r.entries, entry)
 	return nil
-}
-
-func (r *RaftLog) AppendCommand(term int64, command []byte) LogEntry {
-	entry := LogEntry{
-		index:   r.Last().index + 1,
-		term:    term,
-		command: command,
-	}
-
-	r.entries = append(r.entries, entry)
-
-	return entry
-}
-
-func (r *RaftLog) TruncateFrom(index int64) {
-	if index < 1 || index >= int64(len(r.entries)) {
-		return
-	}
-
-	r.entries = r.entries[:index]
-}
-
-func (r *RaftLog) EntriesFrom(index int64) []LogEntry {
-	if index < 1 || index >= int64(len(r.entries)) {
-		return nil
-	}
-
-	return slices.Clone(r.entries[index:])
 }
 
 func (r *RaftLog) Get(index int64) (LogEntry, bool) {

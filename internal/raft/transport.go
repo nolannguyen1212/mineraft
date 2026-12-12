@@ -15,9 +15,9 @@ type Transport interface {
 		nodeID NodeID,
 		req *raftv1.RequestVoteRequest,
 	) (*raftv1.RequestVoteResponse, error)
-	AppendEntries(
+	Heartbeat(
 		ctx context.Context,
 		nodeID NodeID,
-		req *raftv1.AppendEntriesRequest,
-	) (*raftv1.AppendEntriesResponse, error)
+		req *raftv1.HeartbeatRequest,
+	) (*raftv1.HeartbeatResponse, error)
 }
