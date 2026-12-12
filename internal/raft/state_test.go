@@ -1,6 +1,13 @@
 package raft
 
-import "testing"
+import (
+	"bytes"
+	"log/slog"
+	"strings"
+	"testing"
+
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
+)
 
 func TestNodeStateString(t *testing.T) {
 	tests := []struct {
@@ -126,5 +133,60 @@ func TestBecomeCandidate(t *testing.T) {
 	}
 	if len(node.votesReceived) != 1 || !node.votesReceived["a"] {
 		t.Fatalf("votesReceived = %v, want only self vote", node.votesReceived)
+	}
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	var buf bytes.Buffer
+
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+	})
+
+	return &buf
+}
+
+func TestRoleChangesAreLogged(t *testing.T) {
+	logs := captureLogs(t)
+	node := NewNode("a", []NodeID{"b", "c"})
+
+	node.becomeCandidate()
+	node.becomeLeader()
+	node.becomeFollower()
+
+	for _, want := range []string{"became candidate", "became leader", "became follower"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("logs = %q, want %q", logs.String(), want)
+		}
+	}
+}
+
+func TestStayingFollowerIsNotLogged(t *testing.T) {
+	logs := captureLogs(t)
+	node := NewNode("a", []NodeID{"b", "c"})
+
+	node.becomeFollower()
+	node.becomeFollower()
+
+	if logs.Len() != 0 {
+		t.Fatalf("logs = %q, want none", logs.String())
+	}
+}
+
+func TestGrantedVoteIsLogged(t *testing.T) {
+	logs := captureLogs(t)
+	node := NewNode("a", []NodeID{"b", "c"})
+
+	node.HandleVoteRequest(&raftv1.RequestVoteRequest{
+		Term:        1,
+		CandidateId: "b",
+	})
+
+	if !strings.Contains(logs.String(), "granted vote") {
+		t.Fatalf("logs = %q, want %q", logs.String(), "granted vote")
 	}
 }
