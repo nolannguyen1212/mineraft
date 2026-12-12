@@ -25,8 +25,6 @@ type RequestVoteRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Term          int64                  `protobuf:"varint,1,opt,name=term,proto3" json:"term,omitempty"`
 	CandidateId   string                 `protobuf:"bytes,2,opt,name=candidate_id,json=candidateId,proto3" json:"candidate_id,omitempty"`
-	LastLogIndex  int64                  `protobuf:"varint,3,opt,name=last_log_index,json=lastLogIndex,proto3" json:"last_log_index,omitempty"`
-	LastLogTerm   int64                  `protobuf:"varint,4,opt,name=last_log_term,json=lastLogTerm,proto3" json:"last_log_term,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -73,20 +71,6 @@ func (x *RequestVoteRequest) GetCandidateId() string {
 		return x.CandidateId
 	}
 	return ""
-}
-
-func (x *RequestVoteRequest) GetLastLogIndex() int64 {
-	if x != nil {
-		return x.LastLogIndex
-	}
-	return 0
-}
-
-func (x *RequestVoteRequest) GetLastLogTerm() int64 {
-	if x != nil {
-		return x.LastLogTerm
-	}
-	return 0
 }
 
 type RequestVoteResponse struct {
@@ -249,12 +233,10 @@ var File_raft_v1_raft_proto protoreflect.FileDescriptor
 
 const file_raft_v1_raft_proto_rawDesc = "" +
 	"\n" +
-	"\x12raft/v1/raft.proto\x12\araft.v1\"\x95\x01\n" +
+	"\x12raft/v1/raft.proto\x12\araft.v1\"K\n" +
 	"\x12RequestVoteRequest\x12\x12\n" +
 	"\x04term\x18\x01 \x01(\x03R\x04term\x12!\n" +
-	"\fcandidate_id\x18\x02 \x01(\tR\vcandidateId\x12$\n" +
-	"\x0elast_log_index\x18\x03 \x01(\x03R\flastLogIndex\x12\"\n" +
-	"\rlast_log_term\x18\x04 \x01(\x03R\vlastLogTerm\"g\n" +
+	"\fcandidate_id\x18\x02 \x01(\tR\vcandidateId\"g\n" +
 	"\x13RequestVoteResponse\x12\x12\n" +
 	"\x04term\x18\x01 \x01(\x03R\x04term\x12\x19\n" +
 	"\bvoter_id\x18\x02 \x01(\tR\avoterId\x12!\n" +

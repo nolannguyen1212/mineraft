@@ -8,15 +8,6 @@ import (
 	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
-func newNodeWithLog(t *testing.T, terms ...int64) *Node {
-	t.Helper()
-
-	node := NewNode("a", []NodeID{"b", "c"})
-	node.log = newLogWithTerms(t, terms...)
-
-	return node
-}
-
 func TestQuorum(t *testing.T) {
 	tests := []struct {
 		peers int
@@ -68,15 +59,13 @@ func TestStartElectionSingleNodeBecomesLeader(t *testing.T) {
 }
 
 func TestStartElectionBuildsVoteRequest(t *testing.T) {
-	node := newNodeWithLog(t, 1, 2)
+	node := NewNode("a", []NodeID{"b", "c"})
 
 	req := node.StartElection()
 
 	want := &raftv1.RequestVoteRequest{
-		Term:         1,
-		CandidateId:  "a",
-		LastLogIndex: 2,
-		LastLogTerm:  2,
+		Term:        1,
+		CandidateId: "a",
 	}
 	if !proto.Equal(req, want) {
 		t.Fatalf("request = %+v, want %+v", req, want)
@@ -87,7 +76,7 @@ func TestStartElectionBuildsVoteRequest(t *testing.T) {
 }
 
 func TestStartElectionIncrementsTermEachTime(t *testing.T) {
-	node := newNodeWithLog(t)
+	node := NewNode("a", []NodeID{"b", "c"})
 
 	node.StartElection()
 	req := node.StartElection()
@@ -103,7 +92,6 @@ func TestHandleVoteRequest(t *testing.T) {
 		state        NodeState
 		term         int64
 		votedFor     NodeID
-		logTerms     []int64
 		req          *raftv1.RequestVoteRequest
 		wantGranted  bool
 		wantTerm     int64
@@ -195,71 +183,17 @@ func TestHandleVoteRequest(t *testing.T) {
 			wantState:    Follower,
 		},
 		{
-			name:     "rejects candidate with older last log term",
-			state:    Follower,
-			term:     0,
-			votedFor: NilNodeID,
-			logTerms: []int64{2},
-			req: &raftv1.RequestVoteRequest{
-				Term:         3,
-				CandidateId:  "b",
-				LastLogIndex: 5,
-				LastLogTerm:  1,
-			},
-			wantGranted:  false,
-			wantTerm:     3,
-			wantVotedFor: NilNodeID,
-			wantState:    Follower,
-		},
-		{
-			name:     "rejects candidate with shorter log in same last term",
-			state:    Follower,
-			term:     0,
-			votedFor: NilNodeID,
-			logTerms: []int64{1, 1},
-			req: &raftv1.RequestVoteRequest{
-				Term:         1,
-				CandidateId:  "b",
-				LastLogIndex: 1,
-				LastLogTerm:  1,
-			},
-			wantGranted:  false,
-			wantTerm:     1,
-			wantVotedFor: NilNodeID,
-			wantState:    Follower,
-		},
-		{
-			name:     "grants candidate with newer last log term",
-			state:    Follower,
-			term:     0,
-			votedFor: NilNodeID,
-			logTerms: []int64{1, 1, 1},
-			req: &raftv1.RequestVoteRequest{
-				Term:         1,
-				CandidateId:  "b",
-				LastLogIndex: 1,
-				LastLogTerm:  2,
-			},
-			wantGranted:  true,
-			wantTerm:     1,
-			wantVotedFor: "b",
-			wantState:    Follower,
-		},
-		{
-			name:     "leader steps down on higher term even when log is stale",
+			name:     "leader steps down and votes on higher term",
 			state:    Leader,
 			term:     2,
 			votedFor: "a",
-			logTerms: []int64{2, 2},
 			req: &raftv1.RequestVoteRequest{
-				Term:         3,
-				CandidateId:  "b",
-				LastLogIndex: 1,
-				LastLogTerm:  1,
+				Term:        3,
+				CandidateId: "b",
 			},
-			wantGranted:  false,
+			wantGranted:  true,
 			wantTerm:     3,
-			wantVotedFor: NilNodeID,
+			wantVotedFor: "b",
 			wantState:    Follower,
 		},
 		{
@@ -280,7 +214,7 @@ func TestHandleVoteRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			node := newNodeWithLog(t, tt.logTerms...)
+			node := NewNode("a", []NodeID{"b", "c"})
 			node.state = tt.state
 			node.term = tt.term
 			node.votedFor = tt.votedFor

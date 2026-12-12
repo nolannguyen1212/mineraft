@@ -18,8 +18,6 @@ type Node struct {
 	state         NodeState
 	votedFor      NodeID
 	votesReceived map[NodeID]bool
-
-	log *RaftLog
 }
 
 func NewNode(id NodeID, peers []NodeID) *Node {
@@ -31,7 +29,6 @@ func NewNode(id NodeID, peers []NodeID) *Node {
 		id:    id,
 		peers: slices.Clone(peers),
 		state: Follower,
-		log:   NewRaftLog(),
 	}
 }
 
