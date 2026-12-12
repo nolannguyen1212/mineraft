@@ -2,6 +2,7 @@ package raft
 
 import (
 	"context"
+	"log/slog"
 	"math/rand/v2"
 	"slices"
 	"sync"
@@ -19,16 +20,20 @@ type Server struct {
 	mu        sync.Mutex
 	node      *Node
 	transport Transport
+	store     Store
 	cfg       Config
+	saved     PersistentState
 
 	resetElection chan struct{}
 }
 
-func NewServer(node *Node, transport Transport, cfg Config) *Server {
+func NewServer(node *Node, transport Transport, store Store, cfg Config) *Server {
 	return &Server{
 		node:          node,
 		transport:     transport,
+		store:         store,
 		cfg:           cfg,
+		saved:         node.persistentState(),
 		resetElection: make(chan struct{}, 1),
 	}
 }
@@ -45,28 +50,57 @@ func (s *Server) Status() Status {
 	return s.node.Status()
 }
 
-func (s *Server) HandleVoteRequest(req *raftv1.RequestVoteRequest) *raftv1.RequestVoteResponse {
+func (s *Server) HandleVoteRequest(req *raftv1.RequestVoteRequest) (*raftv1.RequestVoteResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	resp := s.node.HandleVoteRequest(req)
+	if err := s.persist(); err != nil {
+		return nil, err
+	}
+
 	if resp.GetVoteGranted() {
 		s.restartElectionTimer()
 	}
 
-	return resp
+	return resp, nil
 }
 
-func (s *Server) HandleHeartbeat(req *raftv1.HeartbeatRequest) *raftv1.HeartbeatResponse {
+func (s *Server) HandleHeartbeat(req *raftv1.HeartbeatRequest) (*raftv1.HeartbeatResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	resp := s.node.HandleHeartbeat(req)
+	if err := s.persist(); err != nil {
+		return nil, err
+	}
+
 	if resp.GetTerm() == req.GetTerm() {
 		s.restartElectionTimer()
 	}
 
-	return resp
+	return resp, nil
+}
+
+func (s *Server) persist() error {
+	state := s.node.persistentState()
+	if state == s.saved {
+		return nil
+	}
+
+	if err := s.store.Save(state); err != nil {
+		return err
+	}
+
+	s.saved = state
+
+	return nil
+}
+
+func (s *Server) persistOrLog() {
+	if err := s.persist(); err != nil {
+		slog.Error("persist state", "error", err)
+	}
 }
 
 func (s *Server) restartElectionTimer() {
@@ -101,6 +135,13 @@ func (s *Server) startElection(ctx context.Context) {
 	}
 
 	req := s.node.StartElection()
+	if err := s.persist(); err != nil {
+		s.mu.Unlock()
+		slog.Error("persist state", "error", err)
+
+		return
+	}
+
 	peers := slices.Clone(s.node.peers)
 
 	s.mu.Unlock()
@@ -113,6 +154,7 @@ func (s *Server) startElection(ctx context.Context) {
 
 		s.mu.Lock()
 		s.node.HandleVoteResponse(resp)
+		s.persistOrLog()
 		s.mu.Unlock()
 	}
 }
@@ -157,5 +199,6 @@ func (s *Server) sendHeartbeat(ctx context.Context, nodeID NodeID, req *raftv1.H
 
 	s.mu.Lock()
 	s.node.HandleHeartbeatResponse(resp)
+	s.persistOrLog()
 	s.mu.Unlock()
 }
