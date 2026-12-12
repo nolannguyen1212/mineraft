@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"net"
+	"path/filepath"
 	"slices"
 
 	"google.golang.org/grpc"
@@ -11,6 +12,7 @@ import (
 	"github.com/nolannguyen1212/mineraft/internal/config"
 	"github.com/nolannguyen1212/mineraft/internal/logger"
 	"github.com/nolannguyen1212/mineraft/internal/raft"
+	"github.com/nolannguyen1212/mineraft/internal/storage"
 	"github.com/nolannguyen1212/mineraft/internal/transport"
 )
 
@@ -26,9 +28,21 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 
+	node := raft.NewNode(cfg.ID, slices.Collect(maps.Keys(cfg.Peers)))
+	store := storage.NewFileStore(filepath.Join(cfg.DataDir, node.Status().ID+".json"))
+
+	state, err := store.Load()
+	if err != nil {
+		_ = client.Close()
+		return nil, err
+	}
+
+	node.Restore(state)
+
 	raftServer := raft.NewServer(
-		raft.NewNode(cfg.ID, slices.Collect(maps.Keys(cfg.Peers))),
+		node,
 		client,
+		store,
 		raft.Config{
 			ElectionTimeout:   cfg.ElectionTimeout,
 			HeartbeatInterval: cfg.HeartbeatInterval,
@@ -50,7 +64,9 @@ func (s *Server) Run(ctx context.Context) error {
 
 	s.raft.Start(ctx)
 
-	logger.Logger.Info("server started", "id", s.raft.Status().ID, "addr", s.addr)
+	status := s.raft.Status()
+
+	logger.Logger.Info("server started", "id", status.ID, "addr", s.addr, "term", status.Term)
 
 	return s.grpc.Serve(listener)
 }
