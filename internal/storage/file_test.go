@@ -83,3 +83,13 @@ func TestLoadCorruptFileFails(t *testing.T) {
 		t.Fatal("load succeeded, want an error")
 	}
 }
+
+func TestSyncDir(t *testing.T) {
+	if err := syncDir(t.TempDir()); err != nil {
+		t.Fatalf("sync existing dir: %v", err)
+	}
+
+	if err := syncDir(filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Fatal("sync of a missing dir succeeded, want an error")
+	}
+}
