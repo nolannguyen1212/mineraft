@@ -51,9 +51,9 @@ Configuration is through environment variables, all optional.
 make ui
 ```
 
-The first run builds the image, so it takes a little longer. This starts three nodes named `raft1`, `raft2` and `raft3` in Docker and a page at http://127.0.0.1:8090 that draws them. It shows the role of each node, the election timers, the gRPC messages between the nodes and an event log. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts only the nodes. Stop with Ctrl+C or `docker compose down` and the nodes are removed with it.
+This starts three nodes in Docker and a page at http://127.0.0.1:8090 that shows them. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts the nodes without the page. Press Ctrl+C or run `docker compose down` to stop and remove them.
 
-The nodes are started through the Docker socket, so anyone who can reach the page can control Docker on the machine. The page listens only on `127.0.0.1`, so do not expose its port.
+The page can control Docker on your machine, so keep it on `127.0.0.1`.
 
 ## Build
 
