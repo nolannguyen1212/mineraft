@@ -35,6 +35,7 @@ type Docker struct {
 	settings NodeSettings
 	image    string
 	network  string
+	project  string
 }
 
 func NewDocker(base string, client *http.Client, settings NodeSettings) *Docker {
@@ -63,7 +64,8 @@ func NewDockerSocket(path string, settings NodeSettings) *Docker {
 func (d *Docker) Prepare(ctx context.Context, container string) error {
 	var inspected struct {
 		Config struct {
-			Image string `json:"Image"`
+			Image  string            `json:"Image"`
+			Labels map[string]string `json:"Labels"`
 		} `json:"Config"`
 		NetworkSettings struct {
 			Networks map[string]json.RawMessage `json:"Networks"`
@@ -84,6 +86,7 @@ func (d *Docker) Prepare(ctx context.Context, container string) error {
 	}
 
 	d.image = inspected.Config.Image
+	d.project = inspected.Config.Labels[composeProjectLabel]
 
 	return nil
 }
@@ -98,8 +101,8 @@ func (d *Docker) Add(ctx context.Context, service string, peers []Peer) error {
 		"Env":   nodeEnv(service, peers, d.settings),
 		"Labels": map[string]string{
 			nodeLabel:           service,
-			composeServiceLabel: "",
-			composeProjectLabel: "",
+			composeServiceLabel: service,
+			composeProjectLabel: d.project,
 		},
 		"Volumes": map[string]struct{}{"/data": {}},
 		"HostConfig": map[string]any{
@@ -119,7 +122,7 @@ func (d *Docker) Add(ctx context.Context, service string, peers []Peer) error {
 		ID string `json:"Id"`
 	}
 
-	if err := d.send(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape("mineraft-"+service), body, &created, http.StatusCreated); err != nil {
+	if err := d.send(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(service), body, &created, http.StatusCreated); err != nil {
 		return err
 	}
 

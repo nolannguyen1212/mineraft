@@ -38,7 +38,10 @@ func (f *fakeDocker) handler() http.Handler {
 			_, _ = w.Write([]byte(f.containers))
 		case r.URL.Path == "/containers/ui-container/json":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"Config": map[string]any{"Image": "mineraft-ui"},
+				"Config": map[string]any{
+					"Image":  "mineraft-ui",
+					"Labels": map[string]string{composeProjectLabel: "mineraft", composeServiceLabel: "ui"},
+				},
 				"NetworkSettings": map[string]any{
 					"Networks": map[string]any{"mineraft_default": map[string]any{}},
 				},
@@ -100,8 +103,8 @@ func TestAddCreatesAndStartsANodeFromTheImageOfThisContainer(t *testing.T) {
 		t.Fatalf("add: %v", err)
 	}
 
-	if fake.createdName != "mineraft-raft2" {
-		t.Fatalf("container name = %q, want mineraft-raft2", fake.createdName)
+	if fake.createdName != "raft2" {
+		t.Fatalf("container name = %q, want the node id raft2", fake.createdName)
 	}
 	if fake.createBody["Image"] != "mineraft-ui" {
 		t.Fatalf("image = %v, want the image of this container", fake.createBody["Image"])
@@ -142,7 +145,7 @@ func TestAddCreatesAndStartsANodeFromTheImageOfThisContainer(t *testing.T) {
 	}
 }
 
-func TestAddedNodesCarryOnlyOurLabelAndEmptyComposeLabels(t *testing.T) {
+func TestAddedNodesJoinTheComposeProjectOfThisContainerUnderTheirOwnName(t *testing.T) {
 	docker, fake := newFakeDocker(t)
 
 	if err := docker.Add(context.Background(), "raft1", nil); err != nil {
@@ -154,8 +157,45 @@ func TestAddedNodesCarryOnlyOurLabelAndEmptyComposeLabels(t *testing.T) {
 	if labels[nodeLabel] != "raft1" {
 		t.Fatalf("labels = %v, want %s=raft1", labels, nodeLabel)
 	}
-	if labels[composeServiceLabel] != "" || labels[composeProjectLabel] != "" {
-		t.Fatalf("labels = %v, want the compose labels that the image carries emptied", labels)
+	if labels[composeProjectLabel] != "mineraft" {
+		t.Fatalf("labels = %v, want the compose project of this container, mineraft", labels)
+	}
+	if labels[composeServiceLabel] != "raft1" {
+		t.Fatalf("labels = %v, want the compose service to be the node id and not %q, the one the image carries", labels, "ui")
+	}
+}
+
+func TestOutsideComposeTheComposeLabelsOfTheImageAreEmptied(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/containers/ui-container/json":
+			_, _ = w.Write([]byte(`{"Config":{"Image":"x","Labels":{}},"NetworkSettings":{"Networks":{"bridge":{}}}}`))
+		case "/containers/create":
+			var body map[string]any
+
+			_ = json.NewDecoder(r.Body).Decode(&body)
+
+			labels := body["Labels"].(map[string]any)
+			if labels[composeProjectLabel] != "" {
+				http.Error(w, "project label should be empty", http.StatusBadRequest)
+				return
+			}
+
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"Id":"new1"}`))
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	docker := NewDocker(server.URL, server.Client(), NodeSettings{})
+
+	if err := docker.Prepare(context.Background(), "ui-container"); err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	if err := docker.Add(context.Background(), "raft1", nil); err != nil {
+		t.Fatalf("add: %v", err)
 	}
 }
 
