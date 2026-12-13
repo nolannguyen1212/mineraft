@@ -100,6 +100,7 @@ func envOf(t *testing.T, fake *fakeEngine) map[string]bool {
 
 func TestAddCreatesAndStartsANodeFromTheImageOfThisContainer(t *testing.T) {
 	engine, fake := newFakeEngine(t, NodeSettings{
+		DebugAddr:         ":9090",
 		ElectionTimeout:   3 * time.Second,
 		HeartbeatInterval: time.Second,
 		RPCTimeout:        500 * time.Millisecond,
@@ -128,6 +129,7 @@ func TestAddCreatesAndStartsANodeFromTheImageOfThisContainer(t *testing.T) {
 		"NODE_ID=raft2",
 		"PEERS=raft1=raft1:8080,raft3=raft3:8080",
 		"DATA_DIR=/data",
+		"DEBUG_ADDR=:9090",
 		"ELECTION_TIMEOUT=3s",
 		"HEARTBEAT_INTERVAL=1s",
 		"RPC_TIMEOUT=500ms",
@@ -161,7 +163,7 @@ func TestSettingsLeftAtZeroKeepTheDefaultsOfTheNode(t *testing.T) {
 	}
 
 	for entry := range envOf(t, fake) {
-		for _, name := range []string{"ELECTION_TIMEOUT=", "HEARTBEAT_INTERVAL=", "RPC_TIMEOUT="} {
+		for _, name := range []string{"DEBUG_ADDR=", "ELECTION_TIMEOUT=", "HEARTBEAT_INTERVAL=", "RPC_TIMEOUT="} {
 			if strings.HasPrefix(entry, name) {
 				t.Fatalf("env has %q, want the default of the node to apply", entry)
 			}
