@@ -31,6 +31,7 @@ type Peer struct {
 }
 
 type NodeSettings struct {
+	DebugAddr         string
 	ElectionTimeout   time.Duration
 	HeartbeatInterval time.Duration
 	RPCTimeout        time.Duration
@@ -217,6 +218,10 @@ func nodeEnv(service string, peers []Peer, settings NodeSettings) []string {
 		"NODE_ID=" + service,
 		"PEERS=" + strings.Join(entries, ","),
 		"DATA_DIR=/data",
+	}
+
+	if settings.DebugAddr != "" {
+		env = append(env, "DEBUG_ADDR="+settings.DebugAddr)
 	}
 
 	if settings.ElectionTimeout > 0 {
