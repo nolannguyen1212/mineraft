@@ -32,9 +32,20 @@ Configuration is through environment variables, all optional.
 | `ADDR` | `:8080` | gRPC listen address |
 | `PEERS` | empty | Other nodes as `id=addr`, comma separated |
 | `DATA_DIR` | `data` | Directory where a node saves its term and vote as `<NODE_ID>.json`, so set `NODE_ID` to keep them across restarts |
+| `DEBUG_ADDR` | empty | Address of an HTTP endpoint that reports the state and recent messages of the node and accepts new peers, off when empty and without authentication |
 | `ELECTION_TIMEOUT` | `300ms` | Base election timeout, randomized between `T` and `2T` |
 | `HEARTBEAT_INTERVAL` | `50ms` | How often the leader sends heartbeats |
 | `RPC_TIMEOUT` | `100ms` | Timeout of one call to a peer |
+
+## Cluster in Docker
+
+```bash
+make ui
+```
+
+This starts three nodes named `raft1`, `raft2` and `raft3` in Docker and a page at http://127.0.0.1:8090 that draws them. It shows the role of each node, the election timers, the gRPC messages between the nodes and an event log. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts only the nodes. Stop with Ctrl+C or `docker compose down` and the nodes are removed with it.
+
+The nodes are started through the Docker socket, so anyone who can reach the page can control Docker on the machine. The page listens only on `127.0.0.1`, so do not expose its port.
 
 ## Build
 
