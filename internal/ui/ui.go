@@ -20,6 +20,8 @@ var page []byte
 type Monitor interface {
 	Nodes() []monitor.NodeInfo
 	Messages(after uint64) ([]observe.Message, uint64)
+	Events(after uint64) ([]monitor.Event, uint64)
+	AddNode(ctx context.Context) (monitor.NodeInfo, error)
 	Stop(ctx context.Context, id string) error
 	Start(ctx context.Context, id string) error
 }
@@ -39,6 +41,8 @@ func Handler(m Monitor, travel time.Duration) http.Handler {
 	mux.HandleFunc("GET /{$}", h.page)
 	mux.HandleFunc("GET /api/nodes", h.list)
 	mux.HandleFunc("GET /api/messages", h.messages)
+	mux.HandleFunc("GET /api/events", h.events)
+	mux.HandleFunc("POST /api/nodes", h.add)
 	mux.HandleFunc("POST /api/nodes/{id}/stop", h.stop)
 	mux.HandleFunc("POST /api/nodes/{id}/start", h.start)
 
@@ -58,16 +62,9 @@ func (h *handler) list(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
-	var after uint64
-
-	if param := r.URL.Query().Get("after"); param != "" {
-		parsed, err := strconv.ParseUint(param, 10, 64)
-		if err != nil {
-			http.Error(w, "after must be a number", http.StatusBadRequest)
-			return
-		}
-
-		after = parsed
+	after, ok := afterParam(w, r)
+	if !ok {
+		return
 	}
 
 	messages, last := h.monitor.Messages(after)
@@ -83,6 +80,48 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *handler) events(w http.ResponseWriter, r *http.Request) {
+	after, ok := afterParam(w, r)
+	if !ok {
+		return
+	}
+
+	events, last := h.monitor.Events(after)
+
+	writeJSON(w, http.StatusOK, struct {
+		Last   uint64          `json:"last"`
+		Events []monitor.Event `json:"events"`
+	}{
+		Last:   last,
+		Events: events,
+	})
+}
+
+func (h *handler) add(w http.ResponseWriter, r *http.Request) {
+	node, err := h.monitor.AddNode(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, node)
+}
+
+func afterParam(w http.ResponseWriter, r *http.Request) (uint64, bool) {
+	param := r.URL.Query().Get("after")
+	if param == "" {
+		return 0, true
+	}
+
+	after, err := strconv.ParseUint(param, 10, 64)
+	if err != nil {
+		http.Error(w, "after must be a number", http.StatusBadRequest)
+		return 0, false
+	}
+
+	return after, true
+}
+
 func (h *handler) stop(w http.ResponseWriter, r *http.Request) {
 	change(w, h.monitor.Stop(r.Context(), r.PathValue("id")))
 }
@@ -92,9 +131,16 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request) {
 }
 
 func change(w http.ResponseWriter, err error) {
-	switch {
-	case err == nil:
+	if err == nil {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	fail(w, err)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
 	case errors.Is(err, monitor.ErrUnknownNode), errors.Is(err, monitor.ErrNoContainer):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, monitor.ErrControlDisabled):

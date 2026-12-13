@@ -20,6 +20,33 @@ type fakeMonitor struct {
 	err   error
 }
 
+func (f *fakeMonitor) Events(after uint64) ([]monitor.Event, uint64) {
+	all := []monitor.Event{
+		{Seq: 1, At: 1000, Node: "raft1", Kind: "candidate", Text: "becomes CANDIDATE for term 1"},
+		{Seq: 2, At: 2000, Node: "raft1", Kind: "leader", Text: "wins term 1 and becomes LEADER"},
+	}
+
+	events := []monitor.Event{}
+
+	for _, event := range all {
+		if event.Seq > after {
+			events = append(events, event)
+		}
+	}
+
+	return events, 2
+}
+
+func (f *fakeMonitor) AddNode(context.Context) (monitor.NodeInfo, error) {
+	f.calls = append(f.calls, "add")
+
+	if f.err != nil {
+		return monitor.NodeInfo{}, f.err
+	}
+
+	return monitor.NodeInfo{ID: "raft4", State: "stopped", Controllable: true}, nil
+}
+
 func (f *fakeMonitor) Nodes() []monitor.NodeInfo {
 	return []monitor.NodeInfo{
 		{ID: "raft1", State: "leader", Term: 3, Running: true, ElapsedMs: 100, TimeoutMs: 3000, Controllable: true},
@@ -160,6 +187,72 @@ func TestMessagesAreListedFilteredAndTimed(t *testing.T) {
 
 	if none.Messages == nil || len(none.Messages) != 0 {
 		t.Fatalf("messages = %v, want an empty list", none.Messages)
+	}
+}
+
+func TestEventsAreListedAndFiltered(t *testing.T) {
+	server := newServer(t, &fakeMonitor{})
+
+	type response struct {
+		Last   uint64          `json:"last"`
+		Events []monitor.Event `json:"events"`
+	}
+
+	var all response
+
+	_, body := get(t, server.URL+"/api/events")
+	if err := json.Unmarshal(body, &all); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if len(all.Events) != 2 || all.Last != 2 || all.Events[1].Kind != "leader" {
+		t.Fatalf("response = %+v, want 2 events, the last one a leader", all)
+	}
+
+	var none response
+
+	_, body = get(t, server.URL+"/api/events?after=2")
+	if err := json.Unmarshal(body, &none); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if none.Events == nil || len(none.Events) != 0 {
+		t.Fatalf("events = %v, want an empty list", none.Events)
+	}
+
+	if resp, _ := get(t, server.URL+"/api/events?after=abc"); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for a bad sequence", resp.StatusCode)
+	}
+}
+
+func TestAddNodeAnswersWithTheNewNode(t *testing.T) {
+	fake := &fakeMonitor{}
+	server := newServer(t, fake)
+
+	resp := post(t, server.URL+"/api/nodes")
+
+	var node monitor.NodeInfo
+	if err := json.NewDecoder(resp.Body).Decode(&node); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if resp.StatusCode != http.StatusCreated || node.ID != "raft4" {
+		t.Fatalf("status = %d, node = %+v, want 201 and raft4", resp.StatusCode, node)
+	}
+	if len(fake.calls) != 1 || fake.calls[0] != "add" {
+		t.Fatalf("calls = %v, want one add", fake.calls)
+	}
+}
+
+func TestAddNodeErrorsBecomeStatusCodes(t *testing.T) {
+	disabled := newServer(t, &fakeMonitor{err: monitor.ErrControlDisabled})
+	if resp := post(t, disabled.URL+"/api/nodes"); resp.StatusCode != http.StatusNotImplemented {
+		t.Fatalf("status = %d, want 501", resp.StatusCode)
+	}
+
+	broken := newServer(t, &fakeMonitor{err: errors.New("docker is down")})
+	if resp := post(t, broken.URL+"/api/nodes"); resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", resp.StatusCode)
 	}
 }
 
