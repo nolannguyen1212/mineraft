@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	KindHeartbeat   = "heartbeat"
-	KindVote        = "vote"
-	KindVoteGranted = "vote-granted"
-	KindVoteDenied  = "vote-denied"
+	KindHeartbeat      = "heartbeat"
+	KindHeartbeatReply = "heartbeat-reply"
+	KindVote           = "vote"
+	KindVoteGranted    = "vote-granted"
+	KindVoteDenied     = "vote-denied"
 
 	maxMessages = 256
 )

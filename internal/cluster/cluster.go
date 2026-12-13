@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/nolannguyen1212/mineraft/internal/raft"
 )
@@ -14,10 +15,12 @@ var ErrUnknownNode = errors.New("unknown node")
 const stoppedState = "stopped"
 
 type NodeInfo struct {
-	ID      string `json:"id"`
-	State   string `json:"state"`
-	Term    int64  `json:"term"`
-	Running bool   `json:"running"`
+	ID        string `json:"id"`
+	State     string `json:"state"`
+	Term      int64  `json:"term"`
+	Running   bool   `json:"running"`
+	ElapsedMs int64  `json:"elapsedMs"`
+	TimeoutMs int64  `json:"timeoutMs"`
 }
 
 type member struct {
@@ -31,16 +34,18 @@ type Cluster struct {
 	mu      sync.Mutex
 	ctx     context.Context
 	cfg     raft.Config
+	latency time.Duration
 	members map[raft.NodeID]*member
 	order   []raft.NodeID
 	nextID  int
 	events  events
 }
 
-func New(ctx context.Context, size int, cfg raft.Config) *Cluster {
+func New(ctx context.Context, size int, cfg raft.Config, latency time.Duration) *Cluster {
 	c := &Cluster{
 		ctx:     ctx,
 		cfg:     cfg,
+		latency: latency,
 		members: make(map[raft.NodeID]*member, size),
 	}
 
@@ -66,6 +71,10 @@ func (c *Cluster) Nodes() []NodeInfo {
 	}
 
 	return nodes
+}
+
+func (c *Cluster) Latency() time.Duration {
+	return c.latency
 }
 
 func (c *Cluster) Messages(after uint64) ([]Message, uint64) {
@@ -184,12 +193,15 @@ func (c *Cluster) info(id raft.NodeID) NodeInfo {
 	}
 
 	status := m.server.Status()
+	elapsed, timeout := m.server.ElectionTimer()
 
 	return NodeInfo{
-		ID:      id,
-		State:   status.State.String(),
-		Term:    status.Term,
-		Running: true,
+		ID:        id,
+		State:     status.State.String(),
+		Term:      status.Term,
+		Running:   true,
+		ElapsedMs: elapsed.Milliseconds(),
+		TimeoutMs: timeout.Milliseconds(),
 	}
 }
 

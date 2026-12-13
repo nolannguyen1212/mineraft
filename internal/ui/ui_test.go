@@ -23,7 +23,7 @@ func newServer(t *testing.T) *httptest.Server {
 	server := httptest.NewServer(Handler(cluster.New(ctx, 3, raft.Config{
 		ElectionTimeout:   100 * time.Millisecond,
 		HeartbeatInterval: 10 * time.Millisecond,
-	})))
+	}, 2*time.Millisecond)))
 	t.Cleanup(server.Close)
 
 	return server
@@ -85,8 +85,8 @@ func TestPageIsServed(t *testing.T) {
 	if got := resp.Header.Get("Content-Type"); !strings.HasPrefix(got, "text/html") {
 		t.Fatalf("content type = %q, want text/html", got)
 	}
-	if !strings.Contains(string(body), "Add node") {
-		t.Fatal("page does not contain the Add node button")
+	if !strings.Contains(string(body), `id="add"`) {
+		t.Fatal("page does not contain the add node button")
 	}
 }
 
@@ -148,6 +148,7 @@ func TestUnknownNodeIsNotFound(t *testing.T) {
 
 type messagesResponse struct {
 	Last     uint64            `json:"last"`
+	TravelMs int64             `json:"travelMs"`
 	Messages []cluster.Message `json:"messages"`
 }
 
@@ -190,6 +191,10 @@ func TestMessagesAreListedAndFiltered(t *testing.T) {
 
 	if len(first.Messages) == 0 {
 		t.Fatal("no messages were recorded")
+	}
+
+	if first.TravelMs != 2 {
+		t.Fatalf("travelMs = %d, want 2", first.TravelMs)
 	}
 
 	_, none := messages(t, server.URL+"/api/messages?after=999999999")

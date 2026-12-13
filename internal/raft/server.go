@@ -24,6 +24,9 @@ type Server struct {
 	cfg       Config
 	saved     PersistentState
 
+	timerStart time.Time
+	timerTotal time.Duration
+
 	resetElection chan struct{}
 }
 
@@ -117,10 +120,33 @@ func (s *Server) restartElectionTimer() {
 	}
 }
 
+func (s *Server) ElectionTimer() (time.Duration, time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.timerTotal == 0 {
+		return 0, 0
+	}
+
+	return time.Since(s.timerStart), s.timerTotal
+}
+
+func (s *Server) startElectionTimer() time.Duration {
+	timeout := s.randomTimeout()
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.timerStart = time.Now()
+	s.timerTotal = timeout
+
+	return timeout
+}
+
 func (s *Server) runElection(ctx context.Context) {
 	for {
 		select {
-		case <-time.After(s.randomTimeout()):
+		case <-time.After(s.startElectionTimer()):
 			s.startElection(ctx)
 		case <-s.resetElection:
 		case <-ctx.Done():

@@ -3,137 +3,168 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mineraft cluster</title>
+<title>mineraft</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font: 15px system-ui, sans-serif; margin: 0; padding: 24px; max-width: 760px; margin-inline: auto; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  p.note { margin: 0 0 16px; opacity: .7; }
-  svg { width: 100%; max-width: 520px; display: block; margin: 0 auto; }
-  .node text { text-anchor: middle; fill: #fff; pointer-events: none; }
-  .node .id { font-weight: 700; font-size: 18px; }
-  .node .term { font-size: 13px; }
-  .follower { fill: #3b82c4; }
-  .candidate { fill: #d9822b; }
-  .leader { fill: #2f9e5b; }
-  .stopped { fill: #8a8f98; }
-  .ring { fill: none; stroke: #2f9e5b; stroke-width: 4; }
-  .dot.heartbeat { fill: #9ad7b0; }
-  .dot.vote { fill: #d9822b; }
-  .dot.vote-granted { fill: #2f9e5b; }
-  .dot.vote-denied { fill: #c0392b; }
-  .dot.lost { fill: #8a8f98; }
-  .legend { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin: 8px 0 16px; }
-  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(128,128,128,.3); }
-  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(128,128,128,.6); background: transparent; color: inherit; cursor: pointer; }
-  button:hover { background: rgba(128,128,128,.15); }
-  #add { margin-top: 12px; }
-  #error { color: #c0392b; min-height: 1.2em; }
+  :root {
+    --bg: #0a0f1f;
+    --follower: #4f9cf7;
+    --candidate: #f5a524;
+    --leader: #34d399;
+    --stopped: #5b6475;
+    --denied: #f87171;
+    --text: #eef2ff;
+    --muted: #8da0c8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% 42%, #17214d 0%, var(--bg) 72%);
+    color: var(--text);
+    font-family: ui-rounded, "SF Pro Rounded", "SF Pro Display", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  text { text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+
+  .edge { stroke: #8da0c8; stroke-opacity: .2; stroke-width: 1.5; }
+  .edge.dim { stroke-opacity: .07; }
+
+  .node { cursor: pointer; --c: var(--follower); }
+  .node.candidate { --c: var(--candidate); }
+  .node.leader { --c: var(--leader); }
+  .node.stopped { --c: var(--stopped); }
+  .node .track { fill: none; stroke: var(--c); stroke-opacity: .16; stroke-width: 7; }
+  .node .progress { fill: none; stroke: var(--c); stroke-width: 7; stroke-linecap: round; }
+  .node .body { fill: #0f1838; stroke: var(--c); stroke-width: 4; transition: fill .2s; }
+  .node:hover .body { fill: #172455; }
+  .node .id { font-size: 24px; font-weight: 700; fill: var(--text); letter-spacing: .5px; }
+  .node .term { font-size: 14px; font-weight: 500; fill: var(--muted); }
+  .node.leader .progress { display: none; }
+  .node.leader .track { stroke-opacity: .4; }
+  .node.leader .body { filter: drop-shadow(0 0 16px var(--c)); }
+  .node.stopped .progress { display: none; }
+  .node.stopped .body { fill: #0c1226; }
+  .node.stopped .id, .node.stopped .term { fill: var(--stopped); }
+
+  .dot { filter: drop-shadow(0 0 6px var(--glow)); fill: var(--glow); }
+  .dot.heartbeat { --glow: var(--leader); }
+  .dot.heartbeat-reply { --glow: var(--follower); }
+  .dot.vote { --glow: var(--candidate); }
+  .dot.vote-granted { --glow: var(--follower); }
+  .dot.vote-denied { --glow: var(--denied); }
+  .dot.lost { --glow: var(--stopped); }
+
+  #add {
+    position: absolute; top: 22px; right: 22px;
+    font: inherit; font-size: 15px; font-weight: 600; color: var(--text);
+    padding: 9px 18px; border-radius: 999px; cursor: pointer;
+    background: rgba(141, 160, 200, .12); border: 1px solid rgba(141, 160, 200, .28);
+    transition: background .2s;
+  }
+  #add:hover { background: rgba(141, 160, 200, .24); }
 </style>
 </head>
 <body>
-<h1>mineraft cluster</h1>
-<p class="note">Nodes run inside this process and talk through memory. Adding a node tells every node about it at once, which is not a safe membership change.</p>
-<svg id="ring" viewBox="0 0 520 440" role="img" aria-label="Raft nodes"><g id="nodes"></g><g id="dots"></g></svg>
-<div class="legend">
-  <span style="--c:#3b82c4">follower</span>
-  <span style="--c:#d9822b">candidate</span>
-  <span style="--c:#2f9e5b">leader</span>
-  <span style="--c:#8a8f98">stopped</span>
-</div>
-<div class="legend">
-  <span style="--c:#9ad7b0">heartbeat</span>
-  <span style="--c:#d9822b">vote request</span>
-  <span style="--c:#2f9e5b">vote granted</span>
-  <span style="--c:#c0392b">vote denied</span>
-  <span style="--c:#8a8f98">lost (node is stopped)</span>
-</div>
-<table>
-  <thead><tr><th>Node</th><th>State</th><th>Term</th><th></th></tr></thead>
-  <tbody id="rows"></tbody>
-</table>
-<button id="add" type="button">Add node</button>
-<p id="error"></p>
+<svg id="scene" viewBox="0 0 1000 900" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Raft cluster">
+  <g id="edges"></g>
+  <g id="nodes"></g>
+  <g id="dots"></g>
+</svg>
+<button id="add" type="button" title="Adds a node and tells every node about it at once. This is not a safe membership change.">+ node</button>
 <script>
+const svgNS = "http://www.w3.org/2000/svg";
+const edgesLayer = document.getElementById("edges");
 const nodesLayer = document.getElementById("nodes");
 const dotsLayer = document.getElementById("dots");
-const rows = document.getElementById("rows");
-const error = document.getElementById("error");
-const svgNS = "http://www.w3.org/2000/svg";
+const center = { x: 500, y: 450 };
+const circumference = 2 * Math.PI * 62;
 
-function el(name, attrs, text) {
+const views = new Map();
+const edges = new Map();
+const dots = [];
+let positions = {};
+let knownIds = "";
+let polledAt = 0;
+let travelMs = 300;
+let after = null;
+
+function create(name, attributes, parent) {
   const node = document.createElementNS(svgNS, name);
-  for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
-  if (text !== undefined) node.textContent = text;
+  for (const [key, value] of Object.entries(attributes || {})) node.setAttribute(key, value);
+  if (parent) parent.appendChild(node);
   return node;
 }
 
-const travelMs = 500;
-const dots = [];
-let positions = {};
-let after = null;
-
-function drawRing(nodes) {
-  nodesLayer.replaceChildren();
-  positions = {};
-  const cx = 260, cy = 220, radius = nodes.length > 1 ? 150 : 0;
-  nodes.forEach((node, i) => {
-    const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
-    const x = cx + radius * Math.cos(angle);
-    const y = cy + radius * Math.sin(angle);
-    positions[node.id] = { x: x, y: y };
-    const group = el("g", { class: "node" });
-    if (node.state === "leader") group.appendChild(el("circle", { class: "ring", cx: x, cy: y, r: 46 }));
-    group.appendChild(el("circle", { class: node.state, cx: x, cy: y, r: 40 }));
-    group.appendChild(el("text", { class: "id", x: x, y: y - 2 }, node.id));
-    group.appendChild(el("text", { class: "term", x: x, y: y + 16 }, "term " + node.term));
-    nodesLayer.appendChild(group);
-  });
+function createView(id) {
+  const group = create("g", { class: "node" }, nodesLayer);
+  const title = create("title", {}, group);
+  create("circle", { class: "track", r: 62 }, group);
+  const progress = create("circle", {
+    class: "progress", r: 62, transform: "rotate(-90)",
+    "stroke-dasharray": circumference, "stroke-dashoffset": circumference,
+  }, group);
+  create("circle", { class: "body", r: 48 }, group);
+  create("text", { class: "id", y: -4 }, group).textContent = id.toUpperCase();
+  const term = create("text", { class: "term", y: 20 }, group);
+  const view = { group, title, progress, term, state: "follower", running: true, elapsed: 0, timeout: 0 };
+  group.addEventListener("click", () => send("/api/nodes/" + id + (view.running ? "/stop" : "/start")));
+  views.set(id, view);
+  return view;
 }
 
-function drawRows(nodes) {
-  rows.replaceChildren();
-  for (const node of nodes) {
-    const tr = document.createElement("tr");
-    for (const text of [node.id, node.state, String(node.term)]) {
-      const td = document.createElement("td");
-      td.textContent = text;
-      tr.appendChild(td);
+function rebuild(list) {
+  const ids = list.map((node) => node.id);
+  const signature = ids.join(",");
+  if (signature === knownIds) return;
+  knownIds = signature;
+
+  for (const [id, view] of views) {
+    if (!ids.includes(id)) {
+      view.group.remove();
+      views.delete(id);
     }
-    const action = document.createElement("td");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = node.running ? "Stop" : "Start";
-    button.addEventListener("click", () => send("/api/nodes/" + node.id + (node.running ? "/stop" : "/start")));
-    action.appendChild(button);
-    tr.appendChild(action);
-    rows.appendChild(tr);
+  }
+
+  const radius = ids.length > 1 ? Math.min(330, Math.max(190, ids.length * 48)) : 0;
+  positions = {};
+  ids.forEach((id, index) => {
+    const angle = (2 * Math.PI * index) / ids.length - Math.PI / 2;
+    positions[id] = { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) };
+    const view = views.get(id) || createView(id);
+    view.group.setAttribute("transform", "translate(" + positions[id].x + " " + positions[id].y + ")");
+  });
+
+  edgesLayer.replaceChildren();
+  edges.clear();
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) {
+      const a = positions[ids[i]];
+      const b = positions[ids[j]];
+      edges.set(ids[i] + "|" + ids[j], create("line", { class: "edge", x1: a.x, y1: a.y, x2: b.x, y2: b.y }, edgesLayer));
+    }
   }
 }
 
-async function send(path) {
-  try {
-    const response = await fetch(path, { method: "POST" });
-    if (!response.ok) throw new Error(await response.text());
-    error.textContent = "";
-    await refresh();
-  } catch (err) {
-    error.textContent = String(err.message || err);
-  }
-}
+function update(list) {
+  rebuild(list);
+  polledAt = performance.now();
 
-async function refresh() {
-  try {
-    const response = await fetch("/api/nodes");
-    if (!response.ok) throw new Error(response.statusText);
-    const nodes = await response.json();
-    drawRing(nodes);
-    drawRows(nodes);
-    error.textContent = "";
-  } catch (err) {
-    error.textContent = "cannot reach the server";
+  const running = {};
+  for (const node of list) {
+    const view = views.get(node.id);
+    view.state = node.state;
+    view.running = node.running;
+    view.elapsed = node.elapsedMs;
+    view.timeout = node.timeoutMs;
+    view.group.setAttribute("class", "node " + node.state);
+    view.term.textContent = "term " + node.term;
+    view.title.textContent = node.running ? "click to stop" : "click to start";
+    running[node.id] = node.running;
+  }
+
+  for (const [key, line] of edges) {
+    const [a, b] = key.split("|");
+    line.setAttribute("class", running[a] && running[b] ? "edge" : "edge dim");
   }
 }
 
@@ -141,13 +172,23 @@ function spawn(message) {
   const from = positions[message.from];
   const to = positions[message.to];
   if (!from || !to) return;
-  const classes = "dot " + message.kind + (message.lost ? " lost" : "");
-  const circle = el("circle", { class: classes, r: message.kind === "heartbeat" ? 7 : 9, cx: from.x, cy: from.y });
-  dotsLayer.appendChild(circle);
-  dots.push({ circle: circle, from: from, to: to, lost: message.lost, start: performance.now() });
+  const circle = create("circle", {
+    class: "dot " + message.kind + (message.lost ? " lost" : ""),
+    r: 8, cx: from.x, cy: from.y,
+  }, dotsLayer);
+  dots.push({ circle, from, to, lost: message.lost, start: performance.now() });
 }
 
-function animate(now) {
+function frame(now) {
+  for (const view of views.values()) {
+    let offset = circumference;
+    if (view.running && view.state !== "leader" && view.timeout > 0) {
+      const progress = Math.min(1, (view.elapsed + now - polledAt) / view.timeout);
+      offset = circumference * (1 - progress);
+    }
+    view.progress.setAttribute("stroke-dashoffset", offset);
+  }
+
   for (let i = dots.length - 1; i >= 0; i--) {
     const dot = dots[i];
     const progress = (now - dot.start) / travelMs;
@@ -160,7 +201,17 @@ function animate(now) {
     dot.circle.setAttribute("cy", dot.from.y + (dot.to.y - dot.from.y) * progress);
     if (dot.lost) dot.circle.setAttribute("opacity", 1 - progress * 2);
   }
-  requestAnimationFrame(animate);
+
+  requestAnimationFrame(frame);
+}
+
+async function pollNodes() {
+  try {
+    const response = await fetch("/api/nodes");
+    if (response.ok) update(await response.json());
+  } catch (err) {
+    return;
+  }
 }
 
 async function pollMessages() {
@@ -168,6 +219,7 @@ async function pollMessages() {
     const response = await fetch("/api/messages?after=" + (after === null ? 0 : after));
     if (!response.ok) return;
     const data = await response.json();
+    travelMs = data.travelMs || travelMs;
     if (after !== null) data.messages.forEach(spawn);
     after = data.last;
   } catch (err) {
@@ -175,11 +227,20 @@ async function pollMessages() {
   }
 }
 
+async function send(path) {
+  try {
+    await fetch(path, { method: "POST" });
+  } catch (err) {
+    return;
+  }
+  pollNodes();
+}
+
 document.getElementById("add").addEventListener("click", () => send("/api/nodes"));
-refresh();
-setInterval(refresh, 300);
-setInterval(pollMessages, 150);
-requestAnimationFrame(animate);
+pollNodes();
+setInterval(pollNodes, 150);
+setInterval(pollMessages, 100);
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>

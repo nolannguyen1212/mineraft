@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nolannguyen1212/mineraft/internal/raft"
+	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 const (
@@ -31,7 +32,7 @@ func newWatcher(t *testing.T, size int) *watcher {
 		cluster: New(ctx, size, raft.Config{
 			ElectionTimeout:   100 * time.Millisecond,
 			HeartbeatInterval: 10 * time.Millisecond,
-		}),
+		}, 2*time.Millisecond),
 		leaders: make(map[int64]string),
 	}
 }
@@ -277,5 +278,69 @@ func TestRecordedMessagesAreLimited(t *testing.T) {
 	}
 	if last != maxMessages+50 {
 		t.Fatalf("last = %d, want %d", last, maxMessages+50)
+	}
+}
+
+func TestHeartbeatRepliesAreRecordedFromFollowersToLeader(t *testing.T) {
+	w := newWatcher(t, 3)
+
+	leader := w.waitForSingleLeader()
+
+	w.waitForMessage("a heartbeat reply sent back to the leader", func(message Message) bool {
+		return message.Kind == KindHeartbeatReply && message.To == leader.ID && message.From != leader.ID
+	})
+}
+
+func TestRunningNodesReportTheirElectionTimer(t *testing.T) {
+	w := newWatcher(t, 3)
+
+	w.waitFor("every node to report its election timer", func(nodes []NodeInfo) bool {
+		for _, node := range nodes {
+			if node.TimeoutMs <= 0 {
+				return false
+			}
+		}
+
+		return true
+	})
+
+	leader := w.waitForSingleLeader()
+	if err := w.cluster.Stop(leader.ID); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+
+	for _, node := range w.cluster.Nodes() {
+		if node.ID == leader.ID && (node.ElapsedMs != 0 || node.TimeoutMs != 0) {
+			t.Fatalf("stopped node timer = %d of %d, want 0 of 0", node.ElapsedMs, node.TimeoutMs)
+		}
+	}
+}
+
+func TestARequestWaitsForBothTrips(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	latency := 40 * time.Millisecond
+
+	c := New(ctx, 2, raft.Config{
+		ElectionTimeout:   time.Hour,
+		HeartbeatInterval: time.Hour,
+	}, latency)
+
+	sender := &transport{
+		ctx:     ctx,
+		from:    "n1",
+		cluster: c,
+	}
+
+	start := time.Now()
+
+	_, err := sender.Heartbeat(ctx, "n2", &raftv1.HeartbeatRequest{LeaderId: "n1"})
+	if err != nil {
+		t.Fatalf("heartbeat: %v", err)
+	}
+
+	if elapsed := time.Since(start); elapsed < 2*latency {
+		t.Fatalf("heartbeat took %v, want at least %v for the trip there and back", elapsed, 2*latency)
 	}
 }

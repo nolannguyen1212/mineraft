@@ -29,9 +29,9 @@ func main() {
 	srv := &http.Server{
 		Addr: *addr,
 		Handler: ui.Handler(cluster.New(ctx, *size, raft.Config{
-			ElectionTimeout:   1500 * time.Millisecond,
-			HeartbeatInterval: 200 * time.Millisecond,
-		})),
+			ElectionTimeout:   3 * time.Second,
+			HeartbeatInterval: time.Second,
+		}, 300*time.Millisecond)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

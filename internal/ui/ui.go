@@ -61,9 +61,11 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, struct {
 		Last     uint64            `json:"last"`
+		TravelMs int64             `json:"travelMs"`
 		Messages []cluster.Message `json:"messages"`
 	}{
 		Last:     last,
+		TravelMs: h.cluster.Latency().Milliseconds(),
 		Messages: messages,
 	})
 }
