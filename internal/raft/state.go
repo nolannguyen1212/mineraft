@@ -32,11 +32,14 @@ func (n *Node) observeTerm(term int64) {
 }
 
 func (n *Node) becomeFollower() {
-	if n.state != Follower {
-		slog.Info("became follower", "id", n.id, "term", n.term)
-	}
+	changed := n.state != Follower
 
 	n.state = Follower
+
+	if changed {
+		slog.Info("became follower", "id", n.id, "term", n.term)
+		n.notify()
+	}
 }
 
 func (n *Node) becomeCandidate() {
@@ -46,10 +49,12 @@ func (n *Node) becomeCandidate() {
 	n.votesReceived = map[NodeID]bool{n.id: true}
 
 	slog.Info("became candidate", "id", n.id, "term", n.term)
+	n.notify()
 }
 
 func (n *Node) becomeLeader() {
 	n.state = Leader
 
 	slog.Info("became leader", "id", n.id, "term", n.term)
+	n.notify()
 }
