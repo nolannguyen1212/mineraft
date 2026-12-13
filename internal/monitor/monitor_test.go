@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nolannguyen1212/mineraft/internal/docker"
 	"github.com/nolannguyen1212/mineraft/internal/observe"
 )
 
@@ -83,7 +84,7 @@ func (f *fakeNode) handler() http.Handler {
 
 type recordingController struct {
 	calls []string
-	peers []Peer
+	peers []docker.Peer
 	err   error
 }
 
@@ -97,7 +98,7 @@ func (c *recordingController) Start(_ context.Context, service string) error {
 	return c.err
 }
 
-func (c *recordingController) Add(_ context.Context, service string, peers []Peer) error {
+func (c *recordingController) Add(_ context.Context, service string, peers []docker.Peer) error {
 	c.calls = append(c.calls, "add "+service)
 	c.peers = append(c.peers, peers...)
 
@@ -559,51 +560,6 @@ func TestWithHostKeepsThePort(t *testing.T) {
 	}
 }
 
-func TestSpawnStartsNodesWithIncreasingIdsThatKnowEachOther(t *testing.T) {
-	controller := &recordingController{}
-
-	targets, err := Spawn(context.Background(), controller, "raft", 3)
-	if err != nil {
-		t.Fatalf("spawn: %v", err)
-	}
-
-	if len(controller.calls) != 3 || controller.calls[0] != "add raft1" || controller.calls[1] != "add raft2" || controller.calls[2] != "add raft3" {
-		t.Fatalf("calls = %v, want raft1, raft2 and raft3 added in order", controller.calls)
-	}
-
-	want := []Target{
-		{ID: "raft1", URL: "http://raft1:9090"},
-		{ID: "raft2", URL: "http://raft2:9090"},
-		{ID: "raft3", URL: "http://raft3:9090"},
-	}
-
-	if len(targets) != len(want) {
-		t.Fatalf("targets = %+v, want %+v", targets, want)
-	}
-
-	for i := range want {
-		if targets[i] != want[i] {
-			t.Fatalf("target %d = %+v, want %+v", i, targets[i], want[i])
-		}
-	}
-
-	if len(controller.peers) != 9 || controller.peers[0].ID != "raft1" || controller.peers[0].Addr != "raft1:8080" {
-		t.Fatalf("peers = %+v, want every node to be given all three peers on port 8080", controller.peers)
-	}
-}
-
-func TestSpawnStopsAtTheFirstFailure(t *testing.T) {
-	controller := &recordingController{err: errors.New("docker is down")}
-
-	if _, err := Spawn(context.Background(), controller, "raft", 3); err == nil {
-		t.Fatal("spawn succeeded, want the controller error")
-	}
-
-	if len(controller.calls) != 1 {
-		t.Fatalf("calls = %v, want it to stop after the first failure", controller.calls)
-	}
-}
-
 func TestTheElapsedTimeOfATimerGrowsWithTheAgeOfTheReport(t *testing.T) {
 	m, _, target := setup(t, nil)
 
@@ -642,5 +598,27 @@ func TestAStoppedNodeHasNoTimerToAge(t *testing.T) {
 
 	if got.ElapsedMs != 0 || got.TimeoutMs != 0 {
 		t.Fatalf("timer of a stopped node = %d of %d, want 0 of 0", got.ElapsedMs, got.TimeoutMs)
+	}
+}
+
+func TestTargetsOfPointsAtTheDebugEndpointOfEachNode(t *testing.T) {
+	targets := TargetsOf([]docker.Peer{
+		{ID: "raft1", Addr: "raft1:8080"},
+		{ID: "raft2", Addr: "raft2:8080"},
+	})
+
+	want := []Target{
+		{ID: "raft1", URL: "http://raft1:9090"},
+		{ID: "raft2", URL: "http://raft2:9090"},
+	}
+
+	if len(targets) != len(want) {
+		t.Fatalf("targets = %+v, want %+v", targets, want)
+	}
+
+	for i := range want {
+		if targets[i] != want[i] {
+			t.Fatalf("target %d = %+v, want %+v", i, targets[i], want[i])
+		}
 	}
 }

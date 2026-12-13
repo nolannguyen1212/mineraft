@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nolannguyen1212/mineraft/internal/docker"
 	"github.com/nolannguyen1212/mineraft/internal/observe"
 )
 
@@ -28,18 +29,12 @@ const (
 	fetchTimeout = 400 * time.Millisecond
 	maxEvents    = 200
 
-	PeerPort  = "8080"
 	DebugPort = "9090"
 )
 
 type Target struct {
 	ID  string
 	URL string
-}
-
-type Peer struct {
-	ID   string
-	Addr string
 }
 
 type NodeInfo struct {
@@ -63,7 +58,7 @@ type Event struct {
 type Controller interface {
 	Stop(ctx context.Context, service string) error
 	Start(ctx context.Context, service string) error
-	Add(ctx context.Context, service string, peers []Peer) error
+	Add(ctx context.Context, service string, peers []docker.Peer) error
 }
 
 type tracked struct {
@@ -94,7 +89,7 @@ type Monitor struct {
 
 func New(targets []Target, controller Controller) *Monitor {
 	m := &Monitor{
-		PeerPort:   PeerPort,
+		PeerPort:   docker.PeerPort,
 		client:     &http.Client{Timeout: fetchTimeout},
 		controller: controller,
 		recorder:   &observe.Recorder{},
@@ -184,10 +179,10 @@ func (m *Monitor) AddNode(ctx context.Context) (NodeInfo, error) {
 	m.mu.Lock()
 	id := m.nextID()
 	template := m.targets[0]
-	peers := make([]Peer, 0, len(m.targets))
+	peers := make([]docker.Peer, 0, len(m.targets))
 
 	for _, target := range m.targets {
-		peers = append(peers, Peer{ID: target.ID, Addr: m.peerAddr(target)})
+		peers = append(peers, docker.Peer{ID: target.ID, Addr: m.peerAddr(target)})
 	}
 	m.mu.Unlock()
 
@@ -299,7 +294,7 @@ func (m *Monitor) pollNode(ctx context.Context, target Target) {
 	}
 }
 
-func (m *Monitor) apply(target Target, report observe.Report, err error) []Peer {
+func (m *Monitor) apply(target Target, report observe.Report, err error) []docker.Peer {
 	node := m.nodes[target.ID]
 	previous := node.info
 
@@ -368,21 +363,21 @@ func (m *Monitor) handle(message observe.Message) {
 	}
 }
 
-func (m *Monitor) missingPeers(target Target, known []string) []Peer {
-	var missing []Peer
+func (m *Monitor) missingPeers(target Target, known []string) []docker.Peer {
+	var missing []docker.Peer
 
 	for _, other := range m.targets {
 		if other.ID == target.ID || contains(known, other.ID) {
 			continue
 		}
 
-		missing = append(missing, Peer{ID: other.ID, Addr: m.peerAddr(other)})
+		missing = append(missing, docker.Peer{ID: other.ID, Addr: m.peerAddr(other)})
 	}
 
 	return missing
 }
 
-func (m *Monitor) addPeer(ctx context.Context, target Target, peer Peer) {
+func (m *Monitor) addPeer(ctx context.Context, target Target, peer docker.Peer) {
 	body, err := json.Marshal(map[string]string{"id": peer.ID, "addr": peer.Addr})
 	if err != nil {
 		return
@@ -440,28 +435,17 @@ func (m *Monitor) fetch(ctx context.Context, target Target) (observe.Report, err
 	return report, nil
 }
 
-func Spawn(ctx context.Context, controller Controller, prefix string, count int) ([]Target, error) {
-	peers := make([]Peer, 0, count)
-
-	for number := 1; number <= count; number++ {
-		id := prefix + strconv.Itoa(number)
-		peers = append(peers, Peer{ID: id, Addr: net.JoinHostPort(id, PeerPort)})
-	}
-
-	targets := make([]Target, 0, count)
+func TargetsOf(peers []docker.Peer) []Target {
+	targets := make([]Target, 0, len(peers))
 
 	for _, peer := range peers {
-		if err := controller.Add(ctx, peer.ID, peers); err != nil {
-			return nil, fmt.Errorf("start %s: %w", peer.ID, err)
-		}
-
 		targets = append(targets, Target{
 			ID:  peer.ID,
 			URL: "http://" + net.JoinHostPort(peer.ID, DebugPort),
 		})
 	}
 
-	return targets, nil
+	return targets
 }
 
 func withHost(rawURL, host string) (string, error) {

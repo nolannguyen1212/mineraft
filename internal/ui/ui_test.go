@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nolannguyen1212/mineraft/internal/docker"
 	"github.com/nolannguyen1212/mineraft/internal/monitor"
 	"github.com/nolannguyen1212/mineraft/internal/observe"
 )
@@ -295,7 +296,7 @@ func TestErrorsBecomeStatusCodes(t *testing.T) {
 		},
 		{
 			name: "no container",
-			err:  monitor.ErrNoContainer,
+			err:  docker.ErrNoContainer,
 			want: http.StatusNotFound,
 		},
 		{

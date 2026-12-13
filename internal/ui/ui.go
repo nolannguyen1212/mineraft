@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/nolannguyen1212/mineraft/internal/docker"
 	"github.com/nolannguyen1212/mineraft/internal/monitor"
 	"github.com/nolannguyen1212/mineraft/internal/observe"
 )
@@ -141,7 +142,7 @@ func change(w http.ResponseWriter, err error) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, monitor.ErrUnknownNode), errors.Is(err, monitor.ErrNoContainer):
+	case errors.Is(err, monitor.ErrUnknownNode), errors.Is(err, docker.ErrNoContainer):
 		http.Error(w, err.Error(), http.StatusNotFound)
 	case errors.Is(err, monitor.ErrControlDisabled):
 		http.Error(w, err.Error(), http.StatusNotImplemented)

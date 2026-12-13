@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nolannguyen1212/mineraft/internal/docker"
 	"github.com/nolannguyen1212/mineraft/internal/logger"
 	"github.com/nolannguyen1212/mineraft/internal/monitor"
 	"github.com/nolannguyen1212/mineraft/internal/ui"
@@ -36,16 +37,17 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	docker := monitor.NewDockerSocket(*socket, monitor.NodeSettings{
+	engine := docker.NewSocket(*socket, docker.NodeSettings{
+		DebugAddr:         ":" + monitor.DebugPort,
 		ElectionTimeout:   *election,
 		HeartbeatInterval: *heartbeat,
 		RPCTimeout:        *rpcTimeout,
 	})
 
-	m, err := start(ctx, docker, *nodes)
+	m, err := start(ctx, engine, *nodes)
 	if err != nil {
 		logger.Logger.Error("could not start the nodes", "error", err)
-		cleanup(docker)
+		cleanup(engine)
 		os.Exit(1)
 	}
 
@@ -71,7 +73,7 @@ func main() {
 			logger.Logger.Error("shutdown", "error", err)
 		}
 
-		cleanup(docker)
+		cleanup(engine)
 	}()
 
 	logger.Logger.Info("cluster ui started", "addr", *addr, "nodes", *nodes)
@@ -87,33 +89,33 @@ func main() {
 	}
 }
 
-func start(ctx context.Context, docker *monitor.Docker, count int) (*monitor.Monitor, error) {
+func start(ctx context.Context, engine *docker.Engine, count int) (*monitor.Monitor, error) {
 	hostname, err := os.Hostname()
 	if err != nil {
 		return nil, err
 	}
 
-	if err := docker.Prepare(ctx, hostname); err != nil {
+	if err := engine.Prepare(ctx, hostname); err != nil {
 		return nil, err
 	}
 
-	if err := docker.Cleanup(ctx); err != nil {
+	if err := engine.Cleanup(ctx); err != nil {
 		return nil, err
 	}
 
-	targets, err := monitor.Spawn(ctx, docker, nodePrefix, count)
+	peers, err := docker.Spawn(ctx, engine, nodePrefix, count)
 	if err != nil {
 		return nil, err
 	}
 
-	return monitor.New(targets, docker), nil
+	return monitor.New(monitor.TargetsOf(peers), engine), nil
 }
 
-func cleanup(docker *monitor.Docker) {
+func cleanup(engine *docker.Engine) {
 	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
 	defer cancel()
 
-	if err := docker.Cleanup(ctx); err != nil {
+	if err := engine.Cleanup(ctx); err != nil {
 		logger.Logger.Error("remove the nodes", "error", err)
 	}
 }
