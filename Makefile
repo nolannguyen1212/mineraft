@@ -2,7 +2,7 @@ BINARY := mineraft
 BIN_DIR := bin
 
 .DEFAULT_GOAL := help
-.PHONY: help build run cluster proto lint fmt test
+.PHONY: help build run cluster ui proto lint fmt test
 
 
 help: ## show targets
@@ -14,8 +14,11 @@ build: ## build BINARY
 run: ## run server
 	go run ./cmd/mineraft
 
-cluster: ## start a cluster of three nodes in docker
-	docker compose up --build
+cluster: ## start a cluster of three nodes in docker, without the web page
+	docker compose --profile headless up --build cluster
+
+ui: ## start a cluster of three nodes and the web page on 127.0.0.1:8090
+	docker compose up --build ui
 
 proto: ## run protobuf gen
 	buf generate
