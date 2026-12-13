@@ -2,9 +2,11 @@
 
 A Go implementation of the [Raft](https://raft.github.io/) consensus algorithm. Nodes talk to each other over gRPC, elect a leader, and keep it in charge with heartbeats.
 
-<p align="center"><img src="assets/architecture.svg" width="600" alt="Raft flow: a follower times out, becomes a candidate, wins a majority and becomes leader, then sends heartbeats to followers, and each node saves its term and vote to disk"></p>
+<p align="center"><img src="assets/cluster.gif" width="800" alt="The page with three nodes, the election timers, the messages between them and an event log, while the leader is stopped and another node takes over"></p>
 
 ## How it works
+
+<p align="center"><img src="assets/architecture.svg" width="600" alt="Raft flow: a follower times out, becomes a candidate, wins a majority and becomes leader, then sends heartbeats to followers, and each node saves its term and vote to disk"></p>
 
 Every node is a follower, a candidate, or a leader. A follower waits for heartbeats from the leader. If its election timer runs out first, it becomes a candidate, moves to the next term, votes for itself, and asks the other nodes for their votes. The first candidate to collect a majority becomes the leader, and its heartbeat timer then keeps the others quiet by sending a heartbeat every few milliseconds.
 
@@ -49,7 +51,7 @@ Configuration is through environment variables, all optional.
 make cluster
 ```
 
-This starts three nodes in Docker and a page at http://127.0.0.1:8090 that shows them. Click a node to stop or start it, or press `+ node` to add one. Press Ctrl+C or run `docker compose down` to stop and remove them.
+This starts three nodes in Docker and a page at http://127.0.0.1:8090 that shows them. Click a node to stop or start it, or press `+ node` to add one. Press Ctrl+C or run `docker compose down` to stop and remove them. The nodes run slowly on purpose, with a 3s election timeout and a 1s heartbeat, so you can watch them.
 
 The page can control Docker on your machine, so keep it on `127.0.0.1`.
 
