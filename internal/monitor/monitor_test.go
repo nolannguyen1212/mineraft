@@ -603,3 +603,44 @@ func TestSpawnStopsAtTheFirstFailure(t *testing.T) {
 		t.Fatalf("calls = %v, want it to stop after the first failure", controller.calls)
 	}
 }
+
+func TestTheElapsedTimeOfATimerGrowsWithTheAgeOfTheReport(t *testing.T) {
+	m, _, target := setup(t, nil)
+
+	start := time.Unix(1000, 0)
+	m.now = func() time.Time { return start }
+
+	m.pollNode(context.Background(), target)
+
+	if got := m.Nodes()[0].ElapsedMs; got != 500 {
+		t.Fatalf("elapsed right after the poll = %d, want the reported 500", got)
+	}
+
+	m.now = func() time.Time { return start.Add(80 * time.Millisecond) }
+
+	if got := m.Nodes()[0].ElapsedMs; got != 580 {
+		t.Fatalf("elapsed 80ms later = %d, want 580", got)
+	}
+
+	m.now = func() time.Time { return start.Add(time.Hour) }
+
+	if got := m.Nodes()[0].ElapsedMs; got != 3000 {
+		t.Fatalf("elapsed an hour later = %d, want it capped at the timeout 3000", got)
+	}
+}
+
+func TestAStoppedNodeHasNoTimerToAge(t *testing.T) {
+	m, node, target := setup(t, nil)
+
+	m.pollNode(context.Background(), target)
+	node.set(func(f *fakeNode) { f.down = true })
+	m.pollNode(context.Background(), target)
+
+	m.now = func() time.Time { return time.Now().Add(time.Hour) }
+
+	got := m.Nodes()[0]
+
+	if got.ElapsedMs != 0 || got.TimeoutMs != 0 {
+		t.Fatalf("timer of a stopped node = %d of %d, want 0 of 0", got.ElapsedMs, got.TimeoutMs)
+	}
+}

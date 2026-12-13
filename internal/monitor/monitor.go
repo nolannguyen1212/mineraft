@@ -67,11 +67,12 @@ type Controller interface {
 }
 
 type tracked struct {
-	info   NodeInfo
-	boot   int64
-	cursor uint64
-	synced bool
-	seen   bool
+	info      NodeInfo
+	fetchedAt time.Time
+	boot      int64
+	cursor    uint64
+	synced    bool
+	seen      bool
 }
 
 type Monitor struct {
@@ -81,6 +82,7 @@ type Monitor struct {
 	controller Controller
 	recorder   *observe.Recorder
 	events     *eventBuffer
+	now        func() time.Time
 
 	mu       sync.Mutex
 	targets  []Target
@@ -97,6 +99,7 @@ func New(targets []Target, controller Controller) *Monitor {
 		controller: controller,
 		recorder:   &observe.Recorder{},
 		events:     &eventBuffer{},
+		now:        time.Now,
 		nodes:      make(map[string]*tracked, len(targets)),
 	}
 
@@ -127,12 +130,26 @@ func (m *Monitor) Nodes() []NodeInfo {
 	defer m.mu.Unlock()
 
 	nodes := make([]NodeInfo, 0, len(m.targets))
+	now := m.now()
 
 	for _, target := range m.targets {
-		nodes = append(nodes, m.nodes[target.ID].info)
+		nodes = append(nodes, m.nodes[target.ID].current(now))
 	}
 
 	return nodes
+}
+
+func (t *tracked) current(now time.Time) NodeInfo {
+	info := t.info
+
+	if !info.Running || info.TimeoutMs <= 0 {
+		return info
+	}
+
+	age := now.Sub(t.fetchedAt).Milliseconds()
+	info.ElapsedMs = min(info.ElapsedMs+age, info.TimeoutMs)
+
+	return info
 }
 
 func (m *Monitor) Messages(after uint64) ([]observe.Message, uint64) {
@@ -315,6 +332,7 @@ func (m *Monitor) apply(target Target, report observe.Report, err error) []Peer 
 	}
 
 	node.seen = true
+	node.fetchedAt = m.now()
 
 	resynced := !node.synced || report.Boot != node.boot
 

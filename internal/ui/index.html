@@ -116,6 +116,7 @@ const addButton = document.getElementById("add");
 const center = { x: 500, y: 450 };
 const circumference = 2 * Math.PI * 70;
 const maxRows = 200;
+const resyncMs = 150;
 const roleColors = { leader: "var(--leader)", candidate: "var(--candidate)", follower: "var(--follower)", stopped: "var(--stopped)" };
 
 const views = new Map();
@@ -146,7 +147,7 @@ function createView(id) {
   create("circle", { class: "body", r: 54 }, group);
   create("text", { class: "id", y: -6 }, group).textContent = id.toUpperCase();
   const term = create("text", { class: "term", y: 16 }, group);
-  const view = { group, title, progress, term, state: "follower", running: true, controllable: false, elapsed: 0, timeout: 0 };
+  const view = { group, title, progress, term, state: "follower", running: true, controllable: false, startedAt: 0, timeout: 0 };
   group.addEventListener("click", () => {
     if (view.controllable) send("/api/nodes/" + id + (view.running ? "/stop" : "/start"));
   });
@@ -196,7 +197,8 @@ function update(list) {
     const view = views.get(node.id);
     view.state = node.state;
     view.running = node.running;
-    view.elapsed = node.elapsedMs;
+    const startedAt = polledAt - node.elapsedMs;
+    if (node.timeoutMs !== view.timeout || Math.abs(startedAt - view.startedAt) > resyncMs) view.startedAt = startedAt;
     view.timeout = node.timeoutMs;
     view.controllable = node.controllable;
     view.group.setAttribute("class", "node " + node.state + (node.controllable ? " control" : ""));
@@ -258,7 +260,7 @@ function frame(now) {
   for (const view of views.values()) {
     let offset = circumference;
     if (view.running && view.state !== "leader" && view.timeout > 0) {
-      const progress = Math.min(1, (view.elapsed + now - polledAt) / view.timeout);
+      const progress = Math.min(1, Math.max(0, (now - view.startedAt) / view.timeout));
       offset = circumference * (1 - progress);
     }
     view.progress.setAttribute("stroke-dashoffset", offset);
