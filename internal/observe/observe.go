@@ -18,7 +18,12 @@ const (
 	KindVoteGranted    = "vote-granted"
 	KindVoteDenied     = "vote-denied"
 
+	KindBecameCandidate = "became-candidate"
+	KindBecameLeader    = "became-leader"
+	KindBecameFollower  = "became-follower"
+
 	maxMessages = 256
+	maxPeerBody = 4 << 10
 )
 
 type Message struct {
@@ -67,9 +72,30 @@ func (r *Recorder) Since(after uint64) ([]Message, uint64) {
 	return messages, r.last
 }
 
+func RoleKind(state raft.NodeState) string {
+	switch state {
+	case raft.Candidate:
+		return KindBecameCandidate
+	case raft.Leader:
+		return KindBecameLeader
+	default:
+		return KindBecameFollower
+	}
+}
+
 type Source interface {
 	Status() raft.Status
 	ElectionTimer() (time.Duration, time.Duration)
+	Peers() []raft.NodeID
+}
+
+type Members interface {
+	AddPeer(id, addr string) error
+}
+
+type peerRequest struct {
+	ID   string `json:"id"`
+	Addr string `json:"addr"`
 }
 
 type Report struct {
@@ -79,11 +105,12 @@ type Report struct {
 	Term      int64     `json:"term"`
 	ElapsedMs int64     `json:"elapsedMs"`
 	TimeoutMs int64     `json:"timeoutMs"`
+	Peers     []string  `json:"peers"`
 	Last      uint64    `json:"last"`
 	Messages  []Message `json:"messages"`
 }
 
-func Handler(source Source, recorder *Recorder) http.Handler {
+func Handler(source Source, recorder *Recorder, members Members) http.Handler {
 	boot := time.Now().UnixNano()
 	mux := http.NewServeMux()
 
@@ -113,12 +140,34 @@ func Handler(source Source, recorder *Recorder) http.Handler {
 			Term:      status.Term,
 			ElapsedMs: elapsed.Milliseconds(),
 			TimeoutMs: timeout.Milliseconds(),
+			Peers:     source.Peers(),
 			Last:      last,
 			Messages:  messages,
 		})
 		if err != nil {
 			slog.Error("write debug report", "error", err)
 		}
+	})
+
+	mux.HandleFunc("POST /peers", func(w http.ResponseWriter, r *http.Request) {
+		var req peerRequest
+
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPeerBody)).Decode(&req); err != nil {
+			http.Error(w, "body must be {\"id\": ..., \"addr\": ...}", http.StatusBadRequest)
+			return
+		}
+
+		if req.ID == "" || req.Addr == "" {
+			http.Error(w, "id and addr are required", http.StatusBadRequest)
+			return
+		}
+
+		if err := members.AddPeer(req.ID, req.Addr); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	return mux

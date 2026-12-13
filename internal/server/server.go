@@ -37,6 +37,14 @@ func New(cfg config.Config) (*Server, error) {
 
 	recorder := &observe.Recorder{}
 
+	node.SetObserver(func(state raft.NodeState, term int64) {
+		recorder.Add(observe.Message{
+			Kind: observe.RoleKind(state),
+			From: id,
+			Term: term,
+		})
+	})
+
 	client, err := transport.NewClient(id, cfg.Peers, cfg.RPCTimeout, recorder)
 	if err != nil {
 		return nil, err
@@ -72,7 +80,7 @@ func New(cfg config.Config) (*Server, error) {
 	if cfg.DebugAddr != "" {
 		s.debugAddr = cfg.DebugAddr
 		s.debug = &http.Server{
-			Handler:           observe.Handler(raftServer, recorder),
+			Handler:           observe.Handler(raftServer, recorder, s),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
 	}
@@ -111,6 +119,16 @@ func (s *Server) Run(ctx context.Context) error {
 	}()
 
 	return errors.Join(s.grpc.Serve(listener), s.client.Close())
+}
+
+func (s *Server) AddPeer(id, addr string) error {
+	if err := s.client.AddPeer(id, addr); err != nil {
+		return err
+	}
+
+	s.raft.AddPeer(id)
+
+	return nil
 }
 
 func (s *Server) listenDebug() (net.Listener, error) {

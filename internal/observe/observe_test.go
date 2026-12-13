@@ -2,8 +2,10 @@ package observe
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,20 @@ func (fakeSource) Status() raft.Status {
 
 func (fakeSource) ElectionTimer() (time.Duration, time.Duration) {
 	return 1200 * time.Millisecond, 3500 * time.Millisecond
+}
+
+func (fakeSource) Peers() []raft.NodeID {
+	return []raft.NodeID{"raft2", "raft3"}
+}
+
+type fakeMembers struct {
+	added []string
+	err   error
+}
+
+func (f *fakeMembers) AddPeer(id, addr string) error {
+	f.added = append(f.added, id+"="+addr)
+	return f.err
 }
 
 func get(t *testing.T, url string) (*http.Response, Report) {
@@ -81,7 +97,7 @@ func TestHandlerReportsStateAndMessages(t *testing.T) {
 	recorder.Add(Message{Kind: KindHeartbeat, From: "raft1", To: "raft2", Term: 4})
 	recorder.Add(Message{Kind: KindHeartbeatReply, From: "raft2", To: "raft1", Term: 4})
 
-	server := httptest.NewServer(Handler(fakeSource{}, recorder))
+	server := httptest.NewServer(Handler(fakeSource{}, recorder, &fakeMembers{}))
 	t.Cleanup(server.Close)
 
 	resp, report := get(t, server.URL+"/debug")
@@ -94,6 +110,9 @@ func TestHandlerReportsStateAndMessages(t *testing.T) {
 	}
 	if report.ElapsedMs != 1200 || report.TimeoutMs != 3500 {
 		t.Fatalf("timer = %d of %d, want 1200 of 3500", report.ElapsedMs, report.TimeoutMs)
+	}
+	if len(report.Peers) != 2 || report.Peers[0] != "raft2" || report.Peers[1] != "raft3" {
+		t.Fatalf("peers = %v, want [raft2 raft3]", report.Peers)
 	}
 	if report.Boot == 0 {
 		t.Fatal("boot is zero, want the process start time")
@@ -114,12 +133,83 @@ func TestHandlerReportsStateAndMessages(t *testing.T) {
 }
 
 func TestHandlerRejectsABadSequence(t *testing.T) {
-	server := httptest.NewServer(Handler(fakeSource{}, &Recorder{}))
+	server := httptest.NewServer(Handler(fakeSource{}, &Recorder{}, &fakeMembers{}))
 	t.Cleanup(server.Close)
 
 	resp, _ := get(t, server.URL+"/debug?after=abc")
 
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", resp.StatusCode)
+	}
+}
+
+func post(t *testing.T, url, body string) int {
+	t.Helper()
+
+	resp, err := http.Post(url, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("post: %v", err)
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	return resp.StatusCode
+}
+
+func TestHandlerAddsAPeer(t *testing.T) {
+	members := &fakeMembers{}
+
+	server := httptest.NewServer(Handler(fakeSource{}, &Recorder{}, members))
+	t.Cleanup(server.Close)
+
+	if got := post(t, server.URL+"/peers", `{"id":"raft4","addr":"raft4:8080"}`); got != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", got)
+	}
+
+	if len(members.added) != 1 || members.added[0] != "raft4=raft4:8080" {
+		t.Fatalf("added = %v, want [raft4=raft4:8080]", members.added)
+	}
+}
+
+func TestHandlerRejectsBadPeers(t *testing.T) {
+	members := &fakeMembers{}
+
+	server := httptest.NewServer(Handler(fakeSource{}, &Recorder{}, members))
+	t.Cleanup(server.Close)
+
+	for _, body := range []string{"", "not json", `{"id":"raft4"}`, `{"addr":"raft4:8080"}`} {
+		if got := post(t, server.URL+"/peers", body); got != http.StatusBadRequest {
+			t.Fatalf("status for %q = %d, want 400", body, got)
+		}
+	}
+
+	if len(members.added) != 0 {
+		t.Fatalf("added = %v, want nothing for bad requests", members.added)
+	}
+}
+
+func TestHandlerReportsAFailureToAddAPeer(t *testing.T) {
+	members := &fakeMembers{err: errors.New("cannot dial")}
+
+	server := httptest.NewServer(Handler(fakeSource{}, &Recorder{}, members))
+	t.Cleanup(server.Close)
+
+	if got := post(t, server.URL+"/peers", `{"id":"raft4","addr":"raft4:8080"}`); got != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", got)
+	}
+}
+
+func TestRoleKind(t *testing.T) {
+	tests := map[raft.NodeState]string{
+		raft.Follower:  KindBecameFollower,
+		raft.Candidate: KindBecameCandidate,
+		raft.Leader:    KindBecameLeader,
+	}
+
+	for state, want := range tests {
+		if got := RoleKind(state); got != want {
+			t.Fatalf("RoleKind(%v) = %q, want %q", state, got, want)
+		}
 	}
 }

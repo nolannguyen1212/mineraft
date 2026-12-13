@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -145,5 +146,35 @@ func TestAnUnreachablePeerRecordsOnlyTheRequest(t *testing.T) {
 	messages, _ := recorder.Since(0)
 	if len(messages) != 1 || messages[0].Kind != observe.KindHeartbeat {
 		t.Fatalf("messages = %+v, want only the heartbeat request", messages)
+	}
+}
+
+func TestAPeerAddedLaterCanBeReached(t *testing.T) {
+	recorder := &observe.Recorder{}
+
+	client, err := NewClient("me", nil, 2*time.Second, recorder)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = client.Close()
+	})
+
+	_, err = client.Heartbeat(context.Background(), "peer", &raftv1.HeartbeatRequest{Term: 1})
+	if !errors.Is(err, raft.ErrUnreachable) {
+		t.Fatalf("heartbeat to an unknown peer: err = %v, want %v", err, raft.ErrUnreachable)
+	}
+
+	addr := startPeer(t)
+
+	if err := client.AddPeer("peer", addr); err != nil {
+		t.Fatalf("add peer: %v", err)
+	}
+	if err := client.AddPeer("peer", "somewhere-else:1"); err != nil {
+		t.Fatalf("add the same peer again: %v", err)
+	}
+
+	if _, err := client.Heartbeat(context.Background(), "peer", &raftv1.HeartbeatRequest{Term: 1, LeaderId: "me"}); err != nil {
+		t.Fatalf("heartbeat after adding the peer: %v", err)
 	}
 }

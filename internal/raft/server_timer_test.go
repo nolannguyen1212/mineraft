@@ -36,3 +36,17 @@ func TestElectionTimerReportsTheCurrentWait(t *testing.T) {
 		t.Fatalf("total = %v, want from 50ms up to 100ms", total)
 	}
 }
+
+func TestServerAddsPeersAndListsThem(t *testing.T) {
+	server := NewServer(NewNode("a", []NodeID{"b"}), nil, &fakeStore{}, Config{})
+
+	server.AddPeer("c")
+	server.AddPeer("c")
+	server.AddPeer("a")
+
+	peers := server.Peers()
+
+	if len(peers) != 2 || peers[0] != "b" || peers[1] != "c" {
+		t.Fatalf("peers = %v, want [b c]", peers)
+	}
+}
