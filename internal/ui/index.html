@@ -29,16 +29,17 @@
   .edge { stroke: #8da0c8; stroke-opacity: .2; stroke-width: 1.5; }
   .edge.dim { stroke-opacity: .07; }
 
-  .node { cursor: pointer; --c: var(--follower); }
+  .node { --c: var(--follower); }
+  .node.control { cursor: pointer; }
   .node.candidate { --c: var(--candidate); }
   .node.leader { --c: var(--leader); }
   .node.stopped { --c: var(--stopped); }
   .node .track { fill: none; stroke: var(--c); stroke-opacity: .16; stroke-width: 7; }
   .node .progress { fill: none; stroke: var(--c); stroke-width: 7; stroke-linecap: round; }
   .node .body { fill: #0f1838; stroke: var(--c); stroke-width: 4; transition: fill .2s; }
-  .node:hover .body { fill: #172455; }
-  .node .id { font-size: 24px; font-weight: 700; fill: var(--text); letter-spacing: .5px; }
-  .node .term { font-size: 14px; font-weight: 500; fill: var(--muted); }
+  .node.control:hover .body { fill: #172455; }
+  .node .id { font-size: 19px; font-weight: 700; fill: var(--text); letter-spacing: .5px; }
+  .node .term { font-size: 13px; font-weight: 500; fill: var(--muted); }
   .node.leader .progress { display: none; }
   .node.leader .track { stroke-opacity: .4; }
   .node.leader .body { filter: drop-shadow(0 0 16px var(--c)); }
@@ -54,30 +55,21 @@
   .dot.vote-denied { --glow: var(--denied); }
   .dot.lost { --glow: var(--stopped); }
 
-  #add {
-    position: absolute; top: 22px; right: 22px;
-    font: inherit; font-size: 15px; font-weight: 600; color: var(--text);
-    padding: 9px 18px; border-radius: 999px; cursor: pointer;
-    background: rgba(141, 160, 200, .12); border: 1px solid rgba(141, 160, 200, .28);
-    transition: background .2s;
-  }
-  #add:hover { background: rgba(141, 160, 200, .24); }
 </style>
 </head>
 <body>
 <svg id="scene" viewBox="0 0 1000 900" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Raft cluster">
   <g id="edges"></g>
-  <g id="nodes"></g>
   <g id="dots"></g>
+  <g id="nodes"></g>
 </svg>
-<button id="add" type="button" title="Adds a node and tells every node about it at once. This is not a safe membership change.">+ node</button>
 <script>
 const svgNS = "http://www.w3.org/2000/svg";
 const edgesLayer = document.getElementById("edges");
 const nodesLayer = document.getElementById("nodes");
 const dotsLayer = document.getElementById("dots");
 const center = { x: 500, y: 450 };
-const circumference = 2 * Math.PI * 62;
+const circumference = 2 * Math.PI * 70;
 
 const views = new Map();
 const edges = new Map();
@@ -98,16 +90,18 @@ function create(name, attributes, parent) {
 function createView(id) {
   const group = create("g", { class: "node" }, nodesLayer);
   const title = create("title", {}, group);
-  create("circle", { class: "track", r: 62 }, group);
+  create("circle", { class: "track", r: 70 }, group);
   const progress = create("circle", {
-    class: "progress", r: 62, transform: "rotate(-90)",
+    class: "progress", r: 70, transform: "rotate(-90)",
     "stroke-dasharray": circumference, "stroke-dashoffset": circumference,
   }, group);
-  create("circle", { class: "body", r: 48 }, group);
-  create("text", { class: "id", y: -4 }, group).textContent = id.toUpperCase();
-  const term = create("text", { class: "term", y: 20 }, group);
-  const view = { group, title, progress, term, state: "follower", running: true, elapsed: 0, timeout: 0 };
-  group.addEventListener("click", () => send("/api/nodes/" + id + (view.running ? "/stop" : "/start")));
+  create("circle", { class: "body", r: 54 }, group);
+  create("text", { class: "id", y: -6 }, group).textContent = id.toUpperCase();
+  const term = create("text", { class: "term", y: 16 }, group);
+  const view = { group, title, progress, term, state: "follower", running: true, controllable: false, elapsed: 0, timeout: 0 };
+  group.addEventListener("click", () => {
+    if (view.controllable) send("/api/nodes/" + id + (view.running ? "/stop" : "/start"));
+  });
   views.set(id, view);
   return view;
 }
@@ -125,7 +119,7 @@ function rebuild(list) {
     }
   }
 
-  const radius = ids.length > 1 ? Math.min(330, Math.max(190, ids.length * 48)) : 0;
+  const radius = ids.length > 1 ? Math.min(330, Math.max(210, ids.length * 52)) : 0;
   positions = {};
   ids.forEach((id, index) => {
     const angle = (2 * Math.PI * index) / ids.length - Math.PI / 2;
@@ -156,9 +150,10 @@ function update(list) {
     view.running = node.running;
     view.elapsed = node.elapsedMs;
     view.timeout = node.timeoutMs;
-    view.group.setAttribute("class", "node " + node.state);
+    view.controllable = node.controllable;
+    view.group.setAttribute("class", "node " + node.state + (node.controllable ? " control" : ""));
     view.term.textContent = "term " + node.term;
-    view.title.textContent = node.running ? "click to stop" : "click to start";
+    view.title.textContent = !node.controllable ? "" : node.running ? "click to stop" : "click to start";
     running[node.id] = node.running;
   }
 
@@ -168,15 +163,20 @@ function update(list) {
   }
 }
 
+const replies = ["heartbeat-reply", "vote-granted", "vote-denied"];
+
 function spawn(message) {
   const from = positions[message.from];
   const to = positions[message.to];
   if (!from || !to) return;
+  const reply = replies.includes(message.kind);
+  const target = views.get(message.to);
+  const lost = !reply && target && !target.running;
   const circle = create("circle", {
-    class: "dot " + message.kind + (message.lost ? " lost" : ""),
-    r: 8, cx: from.x, cy: from.y,
+    class: "dot " + message.kind + (lost ? " lost" : ""),
+    r: 8, cx: from.x, cy: from.y, visibility: "hidden",
   }, dotsLayer);
-  dots.push({ circle, from, to, lost: message.lost, start: performance.now() });
+  dots.push({ circle, from, to, lost, start: performance.now() + (reply ? travelMs : 0) });
 }
 
 function frame(now) {
@@ -191,6 +191,8 @@ function frame(now) {
 
   for (let i = dots.length - 1; i >= 0; i--) {
     const dot = dots[i];
+    if (now < dot.start) continue;
+    dot.circle.removeAttribute("visibility");
     const progress = (now - dot.start) / travelMs;
     if (progress >= 1 || (dot.lost && progress >= 0.5)) {
       dot.circle.remove();
@@ -236,7 +238,6 @@ async function send(path) {
   pollNodes();
 }
 
-document.getElementById("add").addEventListener("click", () => send("/api/nodes"));
 pollNodes();
 setInterval(pollNodes, 150);
 setInterval(pollMessages, 100);

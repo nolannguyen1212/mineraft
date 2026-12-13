@@ -32,14 +32,6 @@ func NewNode(id NodeID, peers []NodeID) *Node {
 	}
 }
 
-func (n *Node) addPeer(id NodeID) {
-	if id == n.id || slices.Contains(n.peers, id) {
-		return
-	}
-
-	n.peers = append(n.peers, id)
-}
-
 type Status struct {
 	ID    NodeID
 	Term  int64

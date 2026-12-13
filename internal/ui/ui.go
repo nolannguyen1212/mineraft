@@ -1,31 +1,44 @@
 package ui
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
-	"github.com/nolannguyen1212/mineraft/internal/cluster"
+	"github.com/nolannguyen1212/mineraft/internal/monitor"
+	"github.com/nolannguyen1212/mineraft/internal/observe"
 )
 
 //go:embed index.html
 var page []byte
 
-type handler struct {
-	cluster *cluster.Cluster
+type Monitor interface {
+	Nodes() []monitor.NodeInfo
+	Messages(after uint64) ([]observe.Message, uint64)
+	Stop(ctx context.Context, id string) error
+	Start(ctx context.Context, id string) error
 }
 
-func Handler(c *cluster.Cluster) http.Handler {
-	h := &handler{cluster: c}
+type handler struct {
+	monitor Monitor
+	travel  time.Duration
+}
+
+func Handler(m Monitor, travel time.Duration) http.Handler {
+	h := &handler{
+		monitor: m,
+		travel:  travel,
+	}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", h.page)
 	mux.HandleFunc("GET /api/nodes", h.list)
 	mux.HandleFunc("GET /api/messages", h.messages)
-	mux.HandleFunc("POST /api/nodes", h.add)
 	mux.HandleFunc("POST /api/nodes/{id}/stop", h.stop)
 	mux.HandleFunc("POST /api/nodes/{id}/start", h.start)
 
@@ -41,7 +54,7 @@ func (h *handler) page(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *handler) list(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, h.cluster.Nodes())
+	writeJSON(w, http.StatusOK, h.monitor.Nodes())
 }
 
 func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
@@ -57,43 +70,38 @@ func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
 		after = parsed
 	}
 
-	messages, last := h.cluster.Messages(after)
+	messages, last := h.monitor.Messages(after)
 
 	writeJSON(w, http.StatusOK, struct {
 		Last     uint64            `json:"last"`
 		TravelMs int64             `json:"travelMs"`
-		Messages []cluster.Message `json:"messages"`
+		Messages []observe.Message `json:"messages"`
 	}{
 		Last:     last,
-		TravelMs: h.cluster.Latency().Milliseconds(),
+		TravelMs: h.travel.Milliseconds(),
 		Messages: messages,
 	})
 }
 
-func (h *handler) add(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusCreated, h.cluster.Add())
-}
-
 func (h *handler) stop(w http.ResponseWriter, r *http.Request) {
-	h.change(w, h.cluster.Stop(r.PathValue("id")))
+	change(w, h.monitor.Stop(r.Context(), r.PathValue("id")))
 }
 
 func (h *handler) start(w http.ResponseWriter, r *http.Request) {
-	h.change(w, h.cluster.Start(r.PathValue("id")))
+	change(w, h.monitor.Start(r.Context(), r.PathValue("id")))
 }
 
-func (h *handler) change(w http.ResponseWriter, err error) {
-	if errors.Is(err, cluster.ErrUnknownNode) {
+func change(w http.ResponseWriter, err error) {
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, monitor.ErrUnknownNode), errors.Is(err, monitor.ErrNoContainer):
 		http.Error(w, err.Error(), http.StatusNotFound)
-		return
+	case errors.Is(err, monitor.ErrControlDisabled):
+		http.Error(w, err.Error(), http.StatusNotImplemented)
+	default:
+		http.Error(w, err.Error(), http.StatusBadGateway)
 	}
-
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

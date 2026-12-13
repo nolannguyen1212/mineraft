@@ -14,8 +14,8 @@ build: ## build BINARY
 run: ## run server
 	go run ./cmd/mineraft
 
-ui: ## run the cluster web page on 127.0.0.1:8090
-	go run ./cmd/mineraft-ui
+ui: ## run the three nodes and the cluster web page on 127.0.0.1:8090
+	docker compose up --build
 
 proto: ## run protobuf gen
 	buf generate

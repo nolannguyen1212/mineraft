@@ -4,6 +4,10 @@ services:
     environment:
       NODE_ID: raft1
       DATA_DIR: /data
+      DEBUG_ADDR: ":9090"
+      ELECTION_TIMEOUT: 3s
+      HEARTBEAT_INTERVAL: 1s
+      RPC_TIMEOUT: 500ms
       PEERS: raft2=raft2:8080,raft3=raft3:8080
     ports:
       - "8081:8080"
@@ -15,6 +19,10 @@ services:
     environment:
       NODE_ID: raft2
       DATA_DIR: /data
+      DEBUG_ADDR: ":9090"
+      ELECTION_TIMEOUT: 3s
+      HEARTBEAT_INTERVAL: 1s
+      RPC_TIMEOUT: 500ms
       PEERS: raft1=raft1:8080,raft3=raft3:8080
     ports:
       - "8082:8080"
@@ -26,6 +34,10 @@ services:
     environment:
       NODE_ID: raft3
       DATA_DIR: /data
+      DEBUG_ADDR: ":9090"
+      ELECTION_TIMEOUT: 3s
+      HEARTBEAT_INTERVAL: 1s
+      RPC_TIMEOUT: 500ms
       PEERS: raft1=raft1:8080,raft2=raft2:8080
     ports:
       - "8083:8080"
@@ -35,8 +47,16 @@ services:
   ui:
     build: .
     entrypoint: ["/mineraft-ui", "-addr", "0.0.0.0:8090"]
+    environment:
+      NODES: raft1=http://raft1:9090,raft2=http://raft2:9090,raft3=http://raft3:9090
     ports:
       - "127.0.0.1:8090:8090"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - raft1
+      - raft2
+      - raft3
 
 volumes:
   raft1-data:
