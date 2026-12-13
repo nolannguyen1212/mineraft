@@ -10,9 +10,17 @@ Every node is a follower, a candidate, or a leader. A follower waits for heartbe
 
 Terms only grow. A node that sees a higher term steps down to follower, so an old leader gives up as soon as it hears about a newer one. Election timeouts are random, so nodes rarely start an election at the same moment and elections settle quickly.
 
-## Usage
+## Requirements
 
-Go 1.26 or newer.
+| Requirement | Needed for |
+| --- | --- |
+| Go 1.26 or newer | `make run`, `make build` and `make test` |
+| `make` | every command in this file |
+| Docker with Compose, a running Docker daemon and the Docker socket at `/var/run/docker.sock` | `make ui` and `make cluster`, which build the image inside Docker |
+| `golangci-lint` | `make lint` |
+| `buf` | `make proto` |
+
+## Usage
 
 ```bash
 make run
@@ -32,9 +40,20 @@ Configuration is through environment variables, all optional.
 | `ADDR` | `:8080` | gRPC listen address |
 | `PEERS` | empty | Other nodes as `id=addr`, comma separated |
 | `DATA_DIR` | `data` | Directory where a node saves its term and vote as `<NODE_ID>.json`, so set `NODE_ID` to keep them across restarts |
+| `DEBUG_ADDR` | empty | Address of an HTTP endpoint that reports the state and recent messages of the node and accepts new peers, off when empty and without authentication |
 | `ELECTION_TIMEOUT` | `300ms` | Base election timeout, randomized between `T` and `2T` |
 | `HEARTBEAT_INTERVAL` | `50ms` | How often the leader sends heartbeats |
 | `RPC_TIMEOUT` | `100ms` | Timeout of one call to a peer |
+
+## Cluster in Docker
+
+```bash
+make ui
+```
+
+This starts three nodes in Docker and a page at http://127.0.0.1:8090 that shows them. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts the nodes without the page. Press Ctrl+C or run `docker compose down` to stop and remove them.
+
+The page can control Docker on your machine, so keep it on `127.0.0.1`.
 
 ## Build
 
