@@ -6,7 +6,7 @@ A Go implementation of the [Raft](https://raft.github.io/) consensus algorithm. 
 
 ## How it works
 
-<p align="center"><img src="assets/architecture.svg" width="720" alt="Raft states: a follower times out and becomes a candidate, a candidate that wins a majority becomes the leader, and a higher term sends a node back to follower"></p>
+<p align="center"><img src="assets/architecture.svg" width="720" alt="Raft states: a follower times out and becomes a candidate, and a candidate that wins a majority becomes the leader"></p>
 
 Every node is a follower, a candidate, or a leader. A follower waits for heartbeats from the leader. If its election timer runs out first, it becomes a candidate, moves to the next term, votes for itself, and asks the other nodes for their votes. The first candidate to collect a majority becomes the leader, and its heartbeat timer then keeps the others quiet by sending a heartbeat every few milliseconds.
 
