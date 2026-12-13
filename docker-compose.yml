@@ -32,6 +32,12 @@ services:
     volumes:
       - raft3-data:/data
 
+  ui:
+    build: .
+    entrypoint: ["/mineraft-ui", "-addr", "0.0.0.0:8090"]
+    ports:
+      - "127.0.0.1:8090:8090"
+
 volumes:
   raft1-data:
   raft2-data:
