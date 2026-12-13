@@ -2,7 +2,7 @@ BINARY := mineraft
 BIN_DIR := bin
 
 .DEFAULT_GOAL := help
-.PHONY: help build run proto lint fmt test
+.PHONY: help build run cluster proto lint fmt test
 
 
 help: ## show targets
@@ -13,6 +13,9 @@ build: ## build BINARY
 
 run: ## run server
 	go run ./cmd/mineraft
+
+cluster: ## start a cluster of three nodes in docker
+	docker compose up --build
 
 proto: ## run protobuf gen
 	buf generate
