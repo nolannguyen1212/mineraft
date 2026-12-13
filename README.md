@@ -39,6 +39,8 @@ Configuration is through environment variables, all optional.
 
 ## Cluster in Docker
 
+This needs Docker with Compose, a running Docker daemon and the Docker socket at `/var/run/docker.sock`. Go is not needed for this because the image is built inside Docker, so the first run takes a little longer.
+
 ```bash
 make ui
 ```
