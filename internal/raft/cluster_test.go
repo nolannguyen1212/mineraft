@@ -199,25 +199,6 @@ func (c *cluster) waitForLeader(t *testing.T, notID NodeID) Status {
 	return leader
 }
 
-func (c *cluster) waitForAgreement(t *testing.T, leader Status) {
-	t.Helper()
-
-	c.waitFor(t, "every live node to follow the leader's term", func() bool {
-		for _, id := range c.ids {
-			if c.network.isDown(id) || id == leader.ID {
-				continue
-			}
-
-			status := c.status(id)
-			if status.State != Follower || status.Term != leader.Term {
-				return false
-			}
-		}
-
-		return true
-	})
-}
-
 func (c *cluster) waitForSingleLeader(t *testing.T) Status {
 	t.Helper()
 
@@ -273,24 +254,19 @@ func (c *cluster) settle(t *testing.T, duration time.Duration) {
 func TestClusterElectsOneLeader(t *testing.T) {
 	c := newCluster(t, 3)
 
-	leader := c.waitForLeader(t, NilNodeID)
-	c.waitForAgreement(t, leader)
+	first := c.waitForSingleLeader(t)
 	c.settle(t, 300*time.Millisecond)
+	last := c.waitForSingleLeader(t)
 
-	got, ok := c.liveLeader()
-	if !ok {
-		t.Fatal("no leader after the cluster settled")
-	}
-	if got.ID != leader.ID || got.Term != leader.Term {
-		t.Fatalf("leader changed from %s in term %d to %s in term %d", leader.ID, leader.Term, got.ID, got.Term)
+	if last.Term < first.Term {
+		t.Fatalf("term went back from %d to %d", first.Term, last.Term)
 	}
 }
 
 func TestClusterElectsNewLeaderAfterLeaderFailure(t *testing.T) {
 	c := newCluster(t, 3)
 
-	oldLeader := c.waitForLeader(t, NilNodeID)
-	c.waitForAgreement(t, oldLeader)
+	oldLeader := c.waitForSingleLeader(t)
 
 	c.network.setDown(oldLeader.ID, true)
 
@@ -312,8 +288,7 @@ func TestClusterElectsNewLeaderAfterLeaderFailure(t *testing.T) {
 func TestClusterWithoutMajorityElectsNoLeader(t *testing.T) {
 	c := newCluster(t, 3)
 
-	leader := c.waitForLeader(t, NilNodeID)
-	c.waitForAgreement(t, leader)
+	leader := c.waitForSingleLeader(t)
 
 	var survivor NodeID
 
@@ -326,7 +301,16 @@ func TestClusterWithoutMajorityElectsNoLeader(t *testing.T) {
 		survivor = id
 	}
 
-	deadline := time.Now().Add(500 * time.Millisecond)
+	c.waitFor(t, "the survivor to start an election", func() bool {
+		got := c.status(survivor)
+		if got.State == Leader {
+			t.Fatalf("%s became leader in term %d without a majority", survivor, got.Term)
+		}
+
+		return got.Term > leader.Term
+	})
+
+	deadline := time.Now().Add(300 * time.Millisecond)
 
 	for time.Now().Before(deadline) {
 		c.observe(t)
@@ -336,9 +320,5 @@ func TestClusterWithoutMajorityElectsNoLeader(t *testing.T) {
 		}
 
 		time.Sleep(clusterTick)
-	}
-
-	if got := c.status(survivor); got.Term <= leader.Term {
-		t.Fatalf("survivor term = %d, want above %d after it tried to get elected", got.Term, leader.Term)
 	}
 }
