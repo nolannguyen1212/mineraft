@@ -9,23 +9,30 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/nolannguyen1212/mineraft/internal/observe"
 	"github.com/nolannguyen1212/mineraft/internal/raft"
 	raftv1 "github.com/nolannguyen1212/mineraft/proto/raft/v1"
 )
 
 type Client struct {
-	timeout time.Duration
-	conns   []*grpc.ClientConn
-	peers   map[raft.NodeID]raftv1.RaftServiceClient
+	self     raft.NodeID
+	timeout  time.Duration
+	recorder *observe.Recorder
+	conns    []*grpc.ClientConn
+	peers    map[raft.NodeID]raftv1.RaftServiceClient
 }
 
 func NewClient(
+	self raft.NodeID,
 	addrs map[raft.NodeID]string,
 	timeout time.Duration,
+	recorder *observe.Recorder,
 ) (*Client, error) {
 	c := &Client{
-		timeout: timeout,
-		peers:   make(map[raft.NodeID]raftv1.RaftServiceClient, len(addrs)),
+		self:     self,
+		timeout:  timeout,
+		recorder: recorder,
+		peers:    make(map[raft.NodeID]raftv1.RaftServiceClient, len(addrs)),
 	}
 
 	for nodeID, addr := range addrs {
@@ -58,10 +65,19 @@ func (c *Client) RequestVote(
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	c.record(observe.KindVote, c.self, nodeID, req.GetTerm())
+
 	resp, err := peer.RequestVote(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", raft.ErrUnreachable, err)
 	}
+
+	kind := observe.KindVoteDenied
+	if resp.GetVoteGranted() {
+		kind = observe.KindVoteGranted
+	}
+
+	c.record(kind, nodeID, c.self, resp.GetTerm())
 
 	return resp, nil
 }
@@ -79,12 +95,25 @@ func (c *Client) Heartbeat(
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
+	c.record(observe.KindHeartbeat, c.self, nodeID, req.GetTerm())
+
 	resp, err := peer.Heartbeat(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", raft.ErrUnreachable, err)
 	}
 
+	c.record(observe.KindHeartbeatReply, nodeID, c.self, resp.GetTerm())
+
 	return resp, nil
+}
+
+func (c *Client) record(kind string, from, to raft.NodeID, term int64) {
+	c.recorder.Add(observe.Message{
+		Kind: kind,
+		From: from,
+		To:   to,
+		Term: term,
+	})
 }
 
 func (c *Client) Close() error {

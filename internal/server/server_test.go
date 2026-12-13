@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/nolannguyen1212/mineraft/internal/config"
 	"github.com/nolannguyen1212/mineraft/internal/logger"
+	"github.com/nolannguyen1212/mineraft/internal/observe"
 )
 
 func freeAddr(t *testing.T) string {
@@ -85,12 +88,72 @@ func TestRunStopsWhenContextIsCancelled(t *testing.T) {
 func server(t *testing.T, addr string) (*Server, error) {
 	t.Helper()
 
+	return serverWithDebug(t, addr, "")
+}
+
+func serverWithDebug(t *testing.T, addr, debugAddr string) (*Server, error) {
+	t.Helper()
+
 	return New(config.Config{
 		ID:                "a",
 		Addr:              addr,
+		DebugAddr:         debugAddr,
 		DataDir:           t.TempDir(),
 		ElectionTimeout:   50 * time.Millisecond,
 		HeartbeatInterval: 10 * time.Millisecond,
 		RPCTimeout:        50 * time.Millisecond,
 	})
+}
+
+func TestDebugEndpointReportsTheRunningNode(t *testing.T) {
+	logger.Init()
+
+	addr := freeAddr(t)
+	debugAddr := freeAddr(t)
+
+	srv, err := serverWithDebug(t, addr, debugAddr)
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- srv.Run(ctx)
+	}()
+
+	waitForPort(t, debugAddr, true)
+
+	resp, err := http.Get("http://" + debugAddr + "/debug")
+	if err != nil {
+		t.Fatalf("get debug: %v", err)
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	var report observe.Report
+	if err := json.NewDecoder(resp.Body).Decode(&report); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	if report.ID != "a" {
+		t.Fatalf("id = %q, want %q", report.ID, "a")
+	}
+
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run returned %v, want nil after a clean stop", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not return after the context was cancelled")
+	}
+
+	waitForPort(t, debugAddr, false)
 }

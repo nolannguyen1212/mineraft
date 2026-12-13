@@ -11,6 +11,7 @@ type Config struct {
 	Addr              string
 	Peers             map[string]string
 	DataDir           string
+	DebugAddr         string
 	ElectionTimeout   time.Duration
 	HeartbeatInterval time.Duration
 	RPCTimeout        time.Duration
@@ -22,6 +23,7 @@ func Load() Config {
 		Addr:              getString("ADDR", ":8080"),
 		Peers:             parsePeers(os.Getenv("PEERS")),
 		DataDir:           getString("DATA_DIR", "data"),
+		DebugAddr:         os.Getenv("DEBUG_ADDR"),
 		ElectionTimeout:   getDuration("ELECTION_TIMEOUT", 300*time.Millisecond),
 		HeartbeatInterval: getDuration("HEARTBEAT_INTERVAL", 50*time.Millisecond),
 		RPCTimeout:        getDuration("RPC_TIMEOUT", 100*time.Millisecond),

@@ -5,33 +5,44 @@ import (
 	"errors"
 	"maps"
 	"net"
+	"net/http"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"google.golang.org/grpc"
 
 	"github.com/nolannguyen1212/mineraft/internal/config"
 	"github.com/nolannguyen1212/mineraft/internal/logger"
+	"github.com/nolannguyen1212/mineraft/internal/observe"
 	"github.com/nolannguyen1212/mineraft/internal/raft"
 	"github.com/nolannguyen1212/mineraft/internal/storage"
 	"github.com/nolannguyen1212/mineraft/internal/transport"
 )
 
+const debugShutdownTimeout = 5 * time.Second
+
 type Server struct {
-	addr   string
-	client *transport.Client
-	raft   *raft.Server
-	grpc   *grpc.Server
+	addr      string
+	debugAddr string
+	debug     *http.Server
+	client    *transport.Client
+	raft      *raft.Server
+	grpc      *grpc.Server
 }
 
 func New(cfg config.Config) (*Server, error) {
-	client, err := transport.NewClient(cfg.Peers, cfg.RPCTimeout)
+	node := raft.NewNode(cfg.ID, slices.Collect(maps.Keys(cfg.Peers)))
+	id := node.Status().ID
+
+	recorder := &observe.Recorder{}
+
+	client, err := transport.NewClient(id, cfg.Peers, cfg.RPCTimeout, recorder)
 	if err != nil {
 		return nil, err
 	}
 
-	node := raft.NewNode(cfg.ID, slices.Collect(maps.Keys(cfg.Peers)))
-	store := storage.NewFileStore(filepath.Join(cfg.DataDir, node.Status().ID+".json"))
+	store := storage.NewFileStore(filepath.Join(cfg.DataDir, id+".json"))
 
 	state, err := store.Load()
 	if err != nil {
@@ -51,12 +62,22 @@ func New(cfg config.Config) (*Server, error) {
 		},
 	)
 
-	return &Server{
+	s := &Server{
 		addr:   cfg.Addr,
 		client: client,
 		raft:   raftServer,
 		grpc:   transport.NewGRPCServer(raftServer),
-	}, nil
+	}
+
+	if cfg.DebugAddr != "" {
+		s.debugAddr = cfg.DebugAddr
+		s.debug = &http.Server{
+			Handler:           observe.Handler(raftServer, recorder),
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+	}
+
+	return s, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -65,18 +86,56 @@ func (s *Server) Run(ctx context.Context) error {
 		return errors.Join(err, s.client.Close())
 	}
 
+	debugListener, err := s.listenDebug()
+	if err != nil {
+		return errors.Join(err, listener.Close(), s.client.Close())
+	}
+
 	s.raft.Start(ctx)
 
 	status := s.raft.Status()
 
 	logger.Logger.Info("server started", "id", status.ID, "addr", s.addr, "term", status.Term)
 
+	if debugListener != nil {
+		go s.serveDebug(debugListener)
+	}
+
 	go func() {
 		<-ctx.Done()
 
 		logger.Logger.Info("server stopping", "id", status.ID)
+
+		s.stopDebug()
 		s.grpc.GracefulStop()
 	}()
 
 	return errors.Join(s.grpc.Serve(listener), s.client.Close())
+}
+
+func (s *Server) listenDebug() (net.Listener, error) {
+	if s.debug == nil {
+		return nil, nil
+	}
+
+	return net.Listen("tcp", s.debugAddr)
+}
+
+func (s *Server) serveDebug(listener net.Listener) {
+	if err := s.debug.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		logger.Logger.Error("debug server stopped", "error", err)
+	}
+}
+
+func (s *Server) stopDebug() {
+	if s.debug == nil {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), debugShutdownTimeout)
+	defer cancel()
+
+	if err := s.debug.Shutdown(ctx); err != nil {
+		logger.Logger.Error("debug server shutdown", "error", err)
+	}
 }
