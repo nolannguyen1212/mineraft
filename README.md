@@ -12,13 +12,11 @@ Terms only grow. A node that sees a higher term steps down to follower, so an ol
 
 ## Requirements
 
-| Requirement | Needed for |
-| --- | --- |
-| Go 1.26 or newer | `make run`, `make build` and `make test` |
-| `make` | every command in this file |
-| Docker with Compose, a running Docker daemon and the Docker socket at `/var/run/docker.sock` | `make cluster`, which builds the image inside Docker |
-| `golangci-lint` | `make lint` |
-| `buf` | `make proto` |
+* Go 1.26 or newer
+* `make`
+* Docker with Compose, running
+* `golangci-lint`
+* `buf`
 
 ## Usage
 
