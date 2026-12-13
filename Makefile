@@ -2,7 +2,7 @@ BINARY := mineraft
 BIN_DIR := bin
 
 .DEFAULT_GOAL := help
-.PHONY: help build run proto lint fmt test
+.PHONY: help build run ui proto lint fmt test
 
 
 help: ## show targets
@@ -13,6 +13,9 @@ build: ## build BINARY
 
 run: ## run server
 	go run ./cmd/mineraft
+
+ui: ## run the cluster web page on 127.0.0.1:8090
+	go run ./cmd/mineraft-ui
 
 proto: ## run protobuf gen
 	buf generate

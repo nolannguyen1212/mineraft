@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mineraft cluster</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px system-ui, sans-serif; margin: 0; padding: 24px; max-width: 760px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.note { margin: 0 0 16px; opacity: .7; }
+  svg { width: 100%; max-width: 520px; display: block; margin: 0 auto; }
+  .node text { text-anchor: middle; fill: #fff; pointer-events: none; }
+  .node .id { font-weight: 700; font-size: 18px; }
+  .node .term { font-size: 13px; }
+  .follower { fill: #3b82c4; }
+  .candidate { fill: #d9822b; }
+  .leader { fill: #2f9e5b; }
+  .stopped { fill: #8a8f98; }
+  .ring { fill: none; stroke: #2f9e5b; stroke-width: 4; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin: 8px 0 16px; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(128,128,128,.3); }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(128,128,128,.6); background: transparent; color: inherit; cursor: pointer; }
+  button:hover { background: rgba(128,128,128,.15); }
+  #add { margin-top: 12px; }
+  #error { color: #c0392b; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h1>mineraft cluster</h1>
+<p class="note">Nodes run inside this process and talk through memory. Adding a node tells every node about it at once, which is not a safe membership change.</p>
+<svg id="ring" viewBox="0 0 520 440" role="img" aria-label="Raft nodes"></svg>
+<div class="legend">
+  <span style="--c:#3b82c4">follower</span>
+  <span style="--c:#d9822b">candidate</span>
+  <span style="--c:#2f9e5b">leader</span>
+  <span style="--c:#8a8f98">stopped</span>
+</div>
+<table>
+  <thead><tr><th>Node</th><th>State</th><th>Term</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<button id="add" type="button">Add node</button>
+<p id="error"></p>
+<script>
+const ring = document.getElementById("ring");
+const rows = document.getElementById("rows");
+const error = document.getElementById("error");
+const svgNS = "http://www.w3.org/2000/svg";
+
+function el(name, attrs, text) {
+  const node = document.createElementNS(svgNS, name);
+  for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function drawRing(nodes) {
+  ring.replaceChildren();
+  const cx = 260, cy = 220, radius = nodes.length > 1 ? 150 : 0;
+  nodes.forEach((node, i) => {
+    const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
+    const x = cx + radius * Math.cos(angle);
+    const y = cy + radius * Math.sin(angle);
+    const group = el("g", { class: "node" });
+    if (node.state === "leader") group.appendChild(el("circle", { class: "ring", cx: x, cy: y, r: 46 }));
+    group.appendChild(el("circle", { class: node.state, cx: x, cy: y, r: 40 }));
+    group.appendChild(el("text", { class: "id", x: x, y: y - 2 }, node.id));
+    group.appendChild(el("text", { class: "term", x: x, y: y + 16 }, "term " + node.term));
+    ring.appendChild(group);
+  });
+}
+
+function drawRows(nodes) {
+  rows.replaceChildren();
+  for (const node of nodes) {
+    const tr = document.createElement("tr");
+    for (const text of [node.id, node.state, String(node.term)]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    }
+    const action = document.createElement("td");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = node.running ? "Stop" : "Start";
+    button.addEventListener("click", () => send("/api/nodes/" + node.id + (node.running ? "/stop" : "/start")));
+    action.appendChild(button);
+    tr.appendChild(action);
+    rows.appendChild(tr);
+  }
+}
+
+async function send(path) {
+  try {
+    const response = await fetch(path, { method: "POST" });
+    if (!response.ok) throw new Error(await response.text());
+    error.textContent = "";
+    await refresh();
+  } catch (err) {
+    error.textContent = String(err.message || err);
+  }
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/nodes");
+    if (!response.ok) throw new Error(response.statusText);
+    const nodes = await response.json();
+    drawRing(nodes);
+    drawRows(nodes);
+    error.textContent = "";
+  } catch (err) {
+    error.textContent = "cannot reach the server";
+  }
+}
+
+document.getElementById("add").addEventListener("click", () => send("/api/nodes"));
+refresh();
+setInterval(refresh, 300);
+</script>
+</body>
+</html>

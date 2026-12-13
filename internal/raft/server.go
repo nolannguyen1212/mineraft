@@ -43,6 +43,13 @@ func (s *Server) Start(ctx context.Context) {
 	go s.runHeartbeat(ctx)
 }
 
+func (s *Server) AddPeer(id NodeID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.node.addPeer(id)
+}
+
 func (s *Server) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
