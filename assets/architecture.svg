@@ -1,59 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 640" width="880" height="640" role="img" aria-labelledby="t">
-<title id="t">Raft election: a follower times out and becomes a candidate, a candidate that wins a majority becomes the leader, the leader sends heartbeats, and a higher term sends a node back to follower. Each node saves its term and vote to disk.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 450" width="880" height="450" role="img" aria-labelledby="t">
+<title id="t">Raft states: a follower times out and becomes a candidate, a candidate that wins a majority becomes the leader, and a higher term sends a node back to follower.</title>
 <defs>
-<radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#17214d"/><stop offset="1" stop-color="#0a0f1f"/></radialGradient>
+<radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#17214d"/><stop offset="1" stop-color="#0a0f1f"/></radialGradient>
 <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8da0c8"/></marker>
-<marker id="beat" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#34d399"/></marker>
 </defs>
 <style>
 text{font-family:ui-rounded,"SF Pro Rounded","SF Pro Display",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;text-anchor:middle;dominant-baseline:central}
 .name{font-size:21px;font-weight:700;fill:#eef2ff}
 .tag{font-size:15px;font-weight:600;fill:#c9d6f5}
-.beat{font-size:15px;font-weight:600;fill:#34d399}
-.small{font-size:13px;fill:#8da0c8}
-.cap{font-size:12px;font-weight:600;letter-spacing:2px;fill:#8da0c8}
-.title{font-size:19px;font-weight:700;fill:#eef2ff}
 .edge{fill:none;stroke:#8da0c8;stroke-width:2.2;stroke-linecap:round}
 .pill{fill:#0a0f1f;stroke:#8da0c8;stroke-opacity:.38;stroke-width:1}
 </style>
-<rect width="880" height="640" fill="url(#bg)"/>
-<rect x="36" y="28" width="808" height="466" rx="24" fill="#ffffff" fill-opacity=".03" stroke="#8da0c8" stroke-opacity=".28"/>
-<text x="68" y="58" class="cap" style="text-anchor:start">NODE</text>
+<rect width="880" height="450" fill="url(#bg)"/>
 
-<path class="edge" d="M236,250 L358,250" marker-end="url(#arrow)"/>
-<path class="edge" d="M516,250 L638,250" marker-end="url(#arrow)"/>
-<path class="edge" d="M412,176 C394,110 486,110 468,176" marker-end="url(#arrow)"/>
-<path class="edge" d="M700,326 C640,470 240,470 180,326" marker-end="url(#arrow)"/>
-<path class="edge" d="M440,326 L440,423"/>
-<path class="edge" style="stroke:#34d399;stroke-dasharray:7 7" d="M700,172 C640,18 240,18 180,172" marker-end="url(#beat)"/>
+<path class="edge" d="M236,215 L358,215" marker-end="url(#arrow)"/>
+<path class="edge" d="M516,215 L638,215" marker-end="url(#arrow)"/>
+<path class="edge" d="M412,141 C394,75 486,75 468,141" marker-end="url(#arrow)"/>
+<path class="edge" d="M700,291 C640,435 240,435 180,291" marker-end="url(#arrow)"/>
+<path class="edge" d="M440,291 L440,388"/>
 
-<circle cx="160" cy="250" r="76" fill="none" stroke="#4f9cf7" stroke-opacity=".16" stroke-width="7"/>
-<circle cx="160" cy="250" r="76" fill="none" stroke="#4f9cf7" stroke-width="7" stroke-linecap="round" stroke-dasharray="190 288" transform="rotate(-90 160 250)"/>
-<circle cx="160" cy="250" r="56" fill="#0f1838" stroke="#4f9cf7" stroke-width="4"/>
-<text x="160" y="251" class="name">Follower</text>
+<circle cx="160" cy="215" r="76" fill="none" stroke="#4f9cf7" stroke-opacity=".16" stroke-width="7"/>
+<circle cx="160" cy="215" r="76" fill="none" stroke="#4f9cf7" stroke-width="7" stroke-linecap="round" stroke-dasharray="190 288" transform="rotate(-90 160 215)"/>
+<circle cx="160" cy="215" r="56" fill="#0f1838" stroke="#4f9cf7" stroke-width="4"/>
+<text x="160" y="216" class="name">Follower</text>
 
-<circle cx="440" cy="250" r="76" fill="none" stroke="#f5a524" stroke-opacity=".16" stroke-width="7"/>
-<circle cx="440" cy="250" r="76" fill="none" stroke="#f5a524" stroke-width="7" stroke-linecap="round" stroke-dasharray="330 148" transform="rotate(-90 440 250)"/>
-<circle cx="440" cy="250" r="56" fill="#0f1838" stroke="#f5a524" stroke-width="4"/>
-<text x="440" y="251" class="name">Candidate</text>
+<circle cx="440" cy="215" r="76" fill="none" stroke="#f5a524" stroke-opacity=".16" stroke-width="7"/>
+<circle cx="440" cy="215" r="76" fill="none" stroke="#f5a524" stroke-width="7" stroke-linecap="round" stroke-dasharray="330 148" transform="rotate(-90 440 215)"/>
+<circle cx="440" cy="215" r="56" fill="#0f1838" stroke="#f5a524" stroke-width="4"/>
+<text x="440" y="216" class="name">Candidate</text>
 
-<circle cx="720" cy="250" r="76" fill="none" stroke="#34d399" stroke-opacity=".4" stroke-width="7"/>
-<circle cx="720" cy="250" r="56" fill="#0f1838" stroke="#34d399" stroke-width="4" filter="url(#glow)"/>
-<text x="720" y="251" class="name">Leader</text>
+<circle cx="720" cy="215" r="76" fill="none" stroke="#34d399" stroke-opacity=".4" stroke-width="7"/>
+<circle cx="720" cy="215" r="56" fill="#0f1838" stroke="#34d399" stroke-width="4" filter="url(#glow)"/>
+<text x="720" y="216" class="name">Leader</text>
 
-<rect x="262" y="239" width="72" height="22" rx="11" class="pill"/><text x="298" y="250.5" class="tag">timeout</text>
-<rect x="540" y="239" width="80" height="22" rx="11" class="pill"/><text x="580" y="250.5" class="tag">majority</text>
-<rect x="404" y="91" width="72" height="22" rx="11" class="pill"/><text x="440" y="102.5" class="tag">timeout</text>
-<rect x="390" y="423" width="100" height="22" rx="11" class="pill"/><text x="440" y="434.5" class="tag">higher term</text>
-<rect x="395" y="46" width="90" height="22" rx="11" class="pill" style="stroke:#34d399;stroke-opacity:.55"/><text x="440" y="57.5" class="beat">heartbeat</text>
-
-<path class="edge" d="M410,496 L410,538" marker-end="url(#arrow)"/>
-<path class="edge" d="M470,538 L470,498" marker-end="url(#arrow)"/>
-<text x="396" y="518" class="small" style="text-anchor:end">save</text>
-<text x="484" y="518" class="small" style="text-anchor:start">load</text>
-
-<rect x="190" y="540" width="500" height="68" rx="18" fill="#0f1838" stroke="#8da0c8" stroke-opacity=".4" stroke-width="1.5"/>
-<text x="440" y="564" class="title">Disk</text>
-<text x="440" y="588" class="small">term and votedFor, saved before a node asks for or grants a vote</text>
+<rect x="262" y="204" width="72" height="22" rx="11" class="pill"/><text x="298" y="215.5" class="tag">timeout</text>
+<rect x="540" y="204" width="80" height="22" rx="11" class="pill"/><text x="580" y="215.5" class="tag">majority</text>
+<rect x="404" y="55" width="72" height="22" rx="11" class="pill"/><text x="440" y="66.5" class="tag">timeout</text>
+<rect x="390" y="388" width="100" height="22" rx="11" class="pill"/><text x="440" y="399.5" class="tag">higher term</text>
 </svg>
