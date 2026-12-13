@@ -145,3 +145,68 @@ func TestUnknownNodeIsNotFound(t *testing.T) {
 		}
 	}
 }
+
+type messagesResponse struct {
+	Last     uint64            `json:"last"`
+	Messages []cluster.Message `json:"messages"`
+}
+
+func messages(t *testing.T, url string) (*http.Response, messagesResponse) {
+	t.Helper()
+
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatalf("get messages: %v", err)
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	var result messagesResponse
+	if resp.StatusCode == http.StatusOK {
+		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+			t.Fatalf("decode messages: %v", err)
+		}
+	}
+
+	return resp, result
+}
+
+func TestMessagesAreListedAndFiltered(t *testing.T) {
+	server := newServer(t)
+
+	var first messagesResponse
+
+	deadline := time.Now().Add(5 * time.Second)
+
+	for time.Now().Before(deadline) {
+		_, first = messages(t, server.URL+"/api/messages")
+		if len(first.Messages) > 0 {
+			break
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if len(first.Messages) == 0 {
+		t.Fatal("no messages were recorded")
+	}
+
+	_, none := messages(t, server.URL+"/api/messages?after=999999999")
+	if len(none.Messages) != 0 {
+		t.Fatalf("messages after a huge sequence = %d, want 0", len(none.Messages))
+	}
+	if none.Messages == nil {
+		t.Fatal("messages = null, want an empty list")
+	}
+}
+
+func TestMessagesRejectABadSequence(t *testing.T) {
+	server := newServer(t)
+
+	resp, _ := messages(t, server.URL+"/api/messages?after=abc")
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", resp.StatusCode)
+	}
+}

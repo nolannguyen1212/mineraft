@@ -34,6 +34,7 @@ type Cluster struct {
 	members map[raft.NodeID]*member
 	order   []raft.NodeID
 	nextID  int
+	events  events
 }
 
 func New(ctx context.Context, size int, cfg raft.Config) *Cluster {
@@ -65,6 +66,10 @@ func (c *Cluster) Nodes() []NodeInfo {
 	}
 
 	return nodes
+}
+
+func (c *Cluster) Messages(after uint64) ([]Message, uint64) {
+	return c.events.since(after)
 }
 
 func (c *Cluster) Add() NodeInfo {

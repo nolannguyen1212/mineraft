@@ -18,6 +18,11 @@
   .leader { fill: #2f9e5b; }
   .stopped { fill: #8a8f98; }
   .ring { fill: none; stroke: #2f9e5b; stroke-width: 4; }
+  .dot.heartbeat { fill: #9ad7b0; }
+  .dot.vote { fill: #d9822b; }
+  .dot.vote-granted { fill: #2f9e5b; }
+  .dot.vote-denied { fill: #c0392b; }
+  .dot.lost { fill: #8a8f98; }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin: 8px 0 16px; }
   .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
   table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -31,12 +36,19 @@
 <body>
 <h1>mineraft cluster</h1>
 <p class="note">Nodes run inside this process and talk through memory. Adding a node tells every node about it at once, which is not a safe membership change.</p>
-<svg id="ring" viewBox="0 0 520 440" role="img" aria-label="Raft nodes"></svg>
+<svg id="ring" viewBox="0 0 520 440" role="img" aria-label="Raft nodes"><g id="nodes"></g><g id="dots"></g></svg>
 <div class="legend">
   <span style="--c:#3b82c4">follower</span>
   <span style="--c:#d9822b">candidate</span>
   <span style="--c:#2f9e5b">leader</span>
   <span style="--c:#8a8f98">stopped</span>
+</div>
+<div class="legend">
+  <span style="--c:#9ad7b0">heartbeat</span>
+  <span style="--c:#d9822b">vote request</span>
+  <span style="--c:#2f9e5b">vote granted</span>
+  <span style="--c:#c0392b">vote denied</span>
+  <span style="--c:#8a8f98">lost (node is stopped)</span>
 </div>
 <table>
   <thead><tr><th>Node</th><th>State</th><th>Term</th><th></th></tr></thead>
@@ -45,7 +57,8 @@
 <button id="add" type="button">Add node</button>
 <p id="error"></p>
 <script>
-const ring = document.getElementById("ring");
+const nodesLayer = document.getElementById("nodes");
+const dotsLayer = document.getElementById("dots");
 const rows = document.getElementById("rows");
 const error = document.getElementById("error");
 const svgNS = "http://www.w3.org/2000/svg";
@@ -57,19 +70,26 @@ function el(name, attrs, text) {
   return node;
 }
 
+const travelMs = 500;
+const dots = [];
+let positions = {};
+let after = null;
+
 function drawRing(nodes) {
-  ring.replaceChildren();
+  nodesLayer.replaceChildren();
+  positions = {};
   const cx = 260, cy = 220, radius = nodes.length > 1 ? 150 : 0;
   nodes.forEach((node, i) => {
     const angle = (2 * Math.PI * i) / nodes.length - Math.PI / 2;
     const x = cx + radius * Math.cos(angle);
     const y = cy + radius * Math.sin(angle);
+    positions[node.id] = { x: x, y: y };
     const group = el("g", { class: "node" });
     if (node.state === "leader") group.appendChild(el("circle", { class: "ring", cx: x, cy: y, r: 46 }));
     group.appendChild(el("circle", { class: node.state, cx: x, cy: y, r: 40 }));
     group.appendChild(el("text", { class: "id", x: x, y: y - 2 }, node.id));
     group.appendChild(el("text", { class: "term", x: x, y: y + 16 }, "term " + node.term));
-    ring.appendChild(group);
+    nodesLayer.appendChild(group);
   });
 }
 
@@ -117,9 +137,49 @@ async function refresh() {
   }
 }
 
+function spawn(message) {
+  const from = positions[message.from];
+  const to = positions[message.to];
+  if (!from || !to) return;
+  const classes = "dot " + message.kind + (message.lost ? " lost" : "");
+  const circle = el("circle", { class: classes, r: message.kind === "heartbeat" ? 7 : 9, cx: from.x, cy: from.y });
+  dotsLayer.appendChild(circle);
+  dots.push({ circle: circle, from: from, to: to, lost: message.lost, start: performance.now() });
+}
+
+function animate(now) {
+  for (let i = dots.length - 1; i >= 0; i--) {
+    const dot = dots[i];
+    const progress = (now - dot.start) / travelMs;
+    if (progress >= 1 || (dot.lost && progress >= 0.5)) {
+      dot.circle.remove();
+      dots.splice(i, 1);
+      continue;
+    }
+    dot.circle.setAttribute("cx", dot.from.x + (dot.to.x - dot.from.x) * progress);
+    dot.circle.setAttribute("cy", dot.from.y + (dot.to.y - dot.from.y) * progress);
+    if (dot.lost) dot.circle.setAttribute("opacity", 1 - progress * 2);
+  }
+  requestAnimationFrame(animate);
+}
+
+async function pollMessages() {
+  try {
+    const response = await fetch("/api/messages?after=" + (after === null ? 0 : after));
+    if (!response.ok) return;
+    const data = await response.json();
+    if (after !== null) data.messages.forEach(spawn);
+    after = data.last;
+  } catch (err) {
+    return;
+  }
+}
+
 document.getElementById("add").addEventListener("click", () => send("/api/nodes"));
 refresh();
 setInterval(refresh, 300);
+setInterval(pollMessages, 150);
+requestAnimationFrame(animate);
 </script>
 </body>
 </html>

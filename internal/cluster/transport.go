@@ -19,11 +19,37 @@ func (t *transport) RequestVote(
 	req *raftv1.RequestVoteRequest,
 ) (*raftv1.RequestVoteResponse, error) {
 	server, err := t.cluster.route(t.ctx, t.from, nodeID)
+
+	t.cluster.events.add(Message{
+		Kind: KindVote,
+		From: t.from,
+		To:   nodeID,
+		Term: req.GetTerm(),
+		Lost: err != nil,
+	})
+
 	if err != nil {
 		return nil, err
 	}
 
-	return server.HandleVoteRequest(req)
+	resp, err := server.HandleVoteRequest(req)
+	if err != nil {
+		return nil, err
+	}
+
+	kind := KindVoteDenied
+	if resp.GetVoteGranted() {
+		kind = KindVoteGranted
+	}
+
+	t.cluster.events.add(Message{
+		Kind: kind,
+		From: nodeID,
+		To:   t.from,
+		Term: resp.GetTerm(),
+	})
+
+	return resp, nil
 }
 
 func (t *transport) Heartbeat(
@@ -32,6 +58,15 @@ func (t *transport) Heartbeat(
 	req *raftv1.HeartbeatRequest,
 ) (*raftv1.HeartbeatResponse, error) {
 	server, err := t.cluster.route(t.ctx, t.from, nodeID)
+
+	t.cluster.events.add(Message{
+		Kind: KindHeartbeat,
+		From: t.from,
+		To:   nodeID,
+		Term: req.GetTerm(),
+		Lost: err != nil,
+	})
+
 	if err != nil {
 		return nil, err
 	}

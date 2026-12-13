@@ -192,3 +192,90 @@ func TestUnknownNodeIsRejected(t *testing.T) {
 		t.Fatalf("start err = %v, want %v", err, ErrUnknownNode)
 	}
 }
+
+func (w *watcher) waitForMessage(description string, match func(Message) bool) {
+	w.t.Helper()
+
+	w.waitFor(description, func([]NodeInfo) bool {
+		messages, _ := w.cluster.Messages(0)
+
+		for _, message := range messages {
+			if match(message) {
+				return true
+			}
+		}
+
+		return false
+	})
+}
+
+func TestHeartbeatsAreRecordedFromLeaderToFollowers(t *testing.T) {
+	w := newWatcher(t, 3)
+
+	leader := w.waitForSingleLeader()
+
+	w.waitForMessage("a heartbeat sent by the leader", func(message Message) bool {
+		return message.Kind == KindHeartbeat && message.From == leader.ID && message.To != leader.ID && !message.Lost
+	})
+
+	messages, last := w.cluster.Messages(0)
+
+	for i := 1; i < len(messages); i++ {
+		if messages[i].Seq <= messages[i-1].Seq {
+			t.Fatalf("sequence %d follows %d, want increasing", messages[i].Seq, messages[i-1].Seq)
+		}
+	}
+
+	if later, _ := w.cluster.Messages(last); len(later) > 0 && later[0].Seq <= last {
+		t.Fatalf("message %d returned after %d", later[0].Seq, last)
+	}
+}
+
+func TestElectionVotesAreRecorded(t *testing.T) {
+	w := newWatcher(t, 3)
+
+	w.waitForSingleLeader()
+
+	w.waitForMessage("a vote request", func(message Message) bool {
+		return message.Kind == KindVote
+	})
+	w.waitForMessage("a granted vote", func(message Message) bool {
+		return message.Kind == KindVoteGranted
+	})
+}
+
+func TestMessagesToAStoppedNodeAreMarkedLost(t *testing.T) {
+	w := newWatcher(t, 3)
+
+	leader := w.waitForSingleLeader()
+
+	stopped := "n1"
+	if leader.ID == stopped {
+		stopped = "n2"
+	}
+
+	if err := w.cluster.Stop(stopped); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+
+	w.waitForMessage("a heartbeat lost on the way to the stopped node", func(message Message) bool {
+		return message.Kind == KindHeartbeat && message.To == stopped && message.Lost
+	})
+}
+
+func TestRecordedMessagesAreLimited(t *testing.T) {
+	var recorded events
+
+	for range maxMessages + 50 {
+		recorded.add(Message{Kind: KindHeartbeat})
+	}
+
+	messages, last := recorded.since(0)
+
+	if len(messages) != maxMessages {
+		t.Fatalf("messages = %d, want %d", len(messages), maxMessages)
+	}
+	if last != maxMessages+50 {
+		t.Fatalf("last = %d, want %d", last, maxMessages+50)
+	}
+}

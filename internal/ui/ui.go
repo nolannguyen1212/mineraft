@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/nolannguyen1212/mineraft/internal/cluster"
 )
@@ -23,6 +24,7 @@ func Handler(c *cluster.Cluster) http.Handler {
 
 	mux.HandleFunc("GET /{$}", h.page)
 	mux.HandleFunc("GET /api/nodes", h.list)
+	mux.HandleFunc("GET /api/messages", h.messages)
 	mux.HandleFunc("POST /api/nodes", h.add)
 	mux.HandleFunc("POST /api/nodes/{id}/stop", h.stop)
 	mux.HandleFunc("POST /api/nodes/{id}/start", h.start)
@@ -40,6 +42,30 @@ func (h *handler) page(w http.ResponseWriter, _ *http.Request) {
 
 func (h *handler) list(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.cluster.Nodes())
+}
+
+func (h *handler) messages(w http.ResponseWriter, r *http.Request) {
+	var after uint64
+
+	if param := r.URL.Query().Get("after"); param != "" {
+		parsed, err := strconv.ParseUint(param, 10, 64)
+		if err != nil {
+			http.Error(w, "after must be a number", http.StatusBadRequest)
+			return
+		}
+
+		after = parsed
+	}
+
+	messages, last := h.cluster.Messages(after)
+
+	writeJSON(w, http.StatusOK, struct {
+		Last     uint64            `json:"last"`
+		Messages []cluster.Message `json:"messages"`
+	}{
+		Last:     last,
+		Messages: messages,
+	})
 }
 
 func (h *handler) add(w http.ResponseWriter, _ *http.Request) {
