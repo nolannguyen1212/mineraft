@@ -2,7 +2,7 @@
 
 A Go implementation of the [Raft](https://raft.github.io/) consensus algorithm. Nodes talk to each other over gRPC, elect a leader, and keep it in charge with heartbeats.
 
-<p align="center"><img src="assets/architecture.svg" width="600" alt="Raft flow: a follower times out, becomes a candidate, wins a majority and becomes leader, then sends heartbeats and entries to followers"></p>
+<p align="center"><img src="assets/architecture.svg" width="600" alt="Raft flow: a follower times out, becomes a candidate, wins a majority and becomes leader, then sends heartbeats to followers, and each node saves its term and vote to disk"></p>
 
 ## How it works
 
