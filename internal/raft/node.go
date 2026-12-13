@@ -18,6 +18,8 @@ type Node struct {
 	state         NodeState
 	votedFor      NodeID
 	votesReceived map[NodeID]bool
+
+	observer func(state NodeState, term int64)
 }
 
 func NewNode(id NodeID, peers []NodeID) *Node {
@@ -30,6 +32,24 @@ func NewNode(id NodeID, peers []NodeID) *Node {
 		peers: slices.Clone(peers),
 		state: Follower,
 	}
+}
+
+func (n *Node) SetObserver(observer func(state NodeState, term int64)) {
+	n.observer = observer
+}
+
+func (n *Node) notify() {
+	if n.observer != nil {
+		n.observer(n.state, n.term)
+	}
+}
+
+func (n *Node) addPeer(id NodeID) {
+	if id == n.id || slices.Contains(n.peers, id) {
+		return
+	}
+
+	n.peers = append(n.peers, id)
 }
 
 type Status struct {
