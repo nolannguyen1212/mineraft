@@ -78,5 +78,23 @@ func (f *FileStore) Save(state raft.PersistentState) error {
 		return err
 	}
 
-	return os.Rename(tmp.Name(), f.path)
+	if err := os.Rename(tmp.Name(), f.path); err != nil {
+		return err
+	}
+
+	return syncDir(dir)
+}
+
+func syncDir(dir string) error {
+	handle, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+
+	if err := handle.Sync(); err != nil {
+		_ = handle.Close()
+		return err
+	}
+
+	return handle.Close()
 }
