@@ -218,6 +218,47 @@ func (c *cluster) waitForAgreement(t *testing.T, leader Status) {
 	})
 }
 
+func (c *cluster) waitForSingleLeader(t *testing.T) Status {
+	t.Helper()
+
+	var leader Status
+
+	c.waitFor(t, "exactly one leader that every live node follows", func() bool {
+		var leaders []Status
+		var others []Status
+
+		for _, id := range c.ids {
+			if c.network.isDown(id) {
+				continue
+			}
+
+			status := c.status(id)
+			if status.State == Leader {
+				leaders = append(leaders, status)
+				continue
+			}
+
+			others = append(others, status)
+		}
+
+		if len(leaders) != 1 {
+			return false
+		}
+
+		for _, other := range others {
+			if other.State != Follower || other.Term != leaders[0].Term {
+				return false
+			}
+		}
+
+		leader = leaders[0]
+
+		return true
+	})
+
+	return leader
+}
+
 func (c *cluster) settle(t *testing.T, duration time.Duration) {
 	t.Helper()
 
@@ -260,18 +301,11 @@ func TestClusterElectsNewLeaderAfterLeaderFailure(t *testing.T) {
 
 	c.network.setDown(oldLeader.ID, false)
 
-	c.waitFor(t, "the old leader to step down", func() bool {
-		status := c.status(oldLeader.ID)
-
-		return status.State == Follower && status.Term >= newLeader.Term
-	})
-
-	current, ok := c.liveLeader()
-	if !ok {
-		t.Fatal("no leader after the old leader came back")
+	current := c.waitForSingleLeader(t)
+	if current.Term < newLeader.Term {
+		t.Fatalf("leader term = %d after the old leader came back, want at least %d", current.Term, newLeader.Term)
 	}
 
-	c.waitForAgreement(t, current)
 	c.settle(t, 300*time.Millisecond)
 }
 
