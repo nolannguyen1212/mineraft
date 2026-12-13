@@ -10,9 +10,17 @@ Every node is a follower, a candidate, or a leader. A follower waits for heartbe
 
 Terms only grow. A node that sees a higher term steps down to follower, so an old leader gives up as soon as it hears about a newer one. Election timeouts are random, so nodes rarely start an election at the same moment and elections settle quickly.
 
-## Usage
+## Requirements
 
-Go 1.26 or newer.
+| Requirement | Needed for |
+| --- | --- |
+| Go 1.26 or newer | `make run`, `make build` and `make test` |
+| `make` | every command in this file |
+| Docker with Compose, a running Docker daemon and the Docker socket at `/var/run/docker.sock` | `make ui` and `make cluster`, which build the image inside Docker |
+| `golangci-lint` | `make lint` |
+| `buf` | `make proto` |
+
+## Usage
 
 ```bash
 make run
@@ -39,13 +47,11 @@ Configuration is through environment variables, all optional.
 
 ## Cluster in Docker
 
-This needs Docker with Compose, a running Docker daemon and the Docker socket at `/var/run/docker.sock`. Go is not needed for this because the image is built inside Docker, so the first run takes a little longer.
-
 ```bash
 make ui
 ```
 
-This starts three nodes named `raft1`, `raft2` and `raft3` in Docker and a page at http://127.0.0.1:8090 that draws them. It shows the role of each node, the election timers, the gRPC messages between the nodes and an event log. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts only the nodes. Stop with Ctrl+C or `docker compose down` and the nodes are removed with it.
+The first run builds the image, so it takes a little longer. This starts three nodes named `raft1`, `raft2` and `raft3` in Docker and a page at http://127.0.0.1:8090 that draws them. It shows the role of each node, the election timers, the gRPC messages between the nodes and an event log. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts only the nodes. Stop with Ctrl+C or `docker compose down` and the nodes are removed with it.
 
 The nodes are started through the Docker socket, so anyone who can reach the page can control Docker on the machine. The page listens only on `127.0.0.1`, so do not expose its port.
 
