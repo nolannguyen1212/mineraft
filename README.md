@@ -12,13 +12,11 @@ Terms only grow. A node that sees a higher term steps down to follower, so an ol
 
 ## Requirements
 
-| Requirement | Needed for |
-| --- | --- |
-| Go 1.26 or newer | `make run`, `make build` and `make test` |
-| `make` | every command in this file |
-| Docker with Compose, a running Docker daemon and the Docker socket at `/var/run/docker.sock` | `make ui` and `make cluster`, which build the image inside Docker |
-| `golangci-lint` | `make lint` |
-| `buf` | `make proto` |
+* Go 1.26 or newer
+* `make`
+* Docker with Compose, running
+* `golangci-lint`
+* `buf`
 
 ## Usage
 
@@ -48,10 +46,10 @@ Configuration is through environment variables, all optional.
 ## Cluster in Docker
 
 ```bash
-make ui
+make cluster
 ```
 
-This starts three nodes in Docker and a page at http://127.0.0.1:8090 that shows them. Click a node to stop or start it, or press `+ node` to add one. `make cluster` starts the nodes without the page. Press Ctrl+C or run `docker compose down` to stop and remove them.
+This starts three nodes in Docker and a page at http://127.0.0.1:8090 that shows them. Click a node to stop or start it, or press `+ node` to add one. Press Ctrl+C or run `docker compose down` to stop and remove them.
 
 The page can control Docker on your machine, so keep it on `127.0.0.1`.
 

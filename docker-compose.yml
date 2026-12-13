@@ -1,15 +1,8 @@
 services:
-  ui:
+  cluster:
     build: .
-    entrypoint: ["/mineraft-ui", "-addr", "0.0.0.0:8090"]
+    entrypoint: ["/cluster", "-addr", "0.0.0.0:8090"]
     ports:
       - "127.0.0.1:8090:8090"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-
-  cluster:
-    profiles: ["headless"]
-    build: .
-    entrypoint: ["/mineraft-cluster"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
