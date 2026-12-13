@@ -435,6 +435,7 @@ func TestHandleVoteResponseIgnoredWhenNotCandidate(t *testing.T) {
 type barrierTransport struct {
 	peers    int64
 	arrived  atomic.Int64
+	timeouts atomic.Int64
 	released chan struct{}
 }
 
@@ -454,7 +455,9 @@ func (b *barrierTransport) RequestVote(
 			VoterId:     nodeID,
 			VoteGranted: true,
 		}, nil
-	case <-time.After(2 * time.Second):
+	case <-time.After(10 * time.Second):
+		b.timeouts.Add(1)
+
 		return nil, ErrUnreachable
 	}
 }
@@ -474,11 +477,10 @@ func TestElectionAsksEveryPeerAtTheSameTime(t *testing.T) {
 	}
 	server := NewServer(NewNode("a", []NodeID{"b", "c"}), transport, &fakeStore{}, Config{})
 
-	start := time.Now()
 	server.startElection(context.Background())
 
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Fatalf("election took %v, want requests sent in parallel", elapsed)
+	if got := transport.timeouts.Load(); got != 0 {
+		t.Fatalf("%d requests waited for the other peer, want all sent at the same time", got)
 	}
 	if got := server.Status().State; got != Leader {
 		t.Fatalf("state = %v, want %v", got, Leader)
