@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/nolannguyen1212/mineraft/internal/config"
 	"github.com/nolannguyen1212/mineraft/internal/logger"
@@ -18,7 +20,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := srv.Run(context.Background()); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := srv.Run(ctx); err != nil {
 		logger.Logger.Error("server stopped", "error", err)
 	}
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net"
 	"path/filepath"
@@ -17,9 +18,10 @@ import (
 )
 
 type Server struct {
-	addr string
-	raft *raft.Server
-	grpc *grpc.Server
+	addr   string
+	client *transport.Client
+	raft   *raft.Server
+	grpc   *grpc.Server
 }
 
 func New(cfg config.Config) (*Server, error) {
@@ -50,16 +52,17 @@ func New(cfg config.Config) (*Server, error) {
 	)
 
 	return &Server{
-		addr: cfg.Addr,
-		raft: raftServer,
-		grpc: transport.NewGRPCServer(raftServer),
+		addr:   cfg.Addr,
+		client: client,
+		raft:   raftServer,
+		grpc:   transport.NewGRPCServer(raftServer),
 	}, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
 	listener, err := net.Listen("tcp", s.addr)
 	if err != nil {
-		return err
+		return errors.Join(err, s.client.Close())
 	}
 
 	s.raft.Start(ctx)
@@ -68,5 +71,12 @@ func (s *Server) Run(ctx context.Context) error {
 
 	logger.Logger.Info("server started", "id", status.ID, "addr", s.addr, "term", status.Term)
 
-	return s.grpc.Serve(listener)
+	go func() {
+		<-ctx.Done()
+
+		logger.Logger.Info("server stopping", "id", status.ID)
+		s.grpc.GracefulStop()
+	}()
+
+	return errors.Join(s.grpc.Serve(listener), s.client.Close())
 }

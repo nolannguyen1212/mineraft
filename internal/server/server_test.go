@@ -1,0 +1,96 @@
+package server
+
+import (
+	"context"
+	"net"
+	"testing"
+	"time"
+
+	"github.com/nolannguyen1212/mineraft/internal/config"
+	"github.com/nolannguyen1212/mineraft/internal/logger"
+)
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+
+	addr := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	return addr
+}
+
+func waitForPort(t *testing.T, addr string, open bool) {
+	t.Helper()
+
+	deadline := time.Now().Add(5 * time.Second)
+
+	for time.Now().Before(deadline) {
+		conn, err := net.Dial("tcp", addr)
+		if err == nil {
+			_ = conn.Close()
+		}
+
+		if (err == nil) == open {
+			return
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	t.Fatalf("port %s did not become open=%v in time", addr, open)
+}
+
+func TestRunStopsWhenContextIsCancelled(t *testing.T) {
+	logger.Init()
+
+	addr := freeAddr(t)
+
+	srv, err := server(t, addr)
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- srv.Run(ctx)
+	}()
+
+	waitForPort(t, addr, true)
+
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run returned %v, want nil after a clean stop", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("run did not return after the context was cancelled")
+	}
+
+	waitForPort(t, addr, false)
+}
+
+func server(t *testing.T, addr string) (*Server, error) {
+	t.Helper()
+
+	return New(config.Config{
+		ID:                "a",
+		Addr:              addr,
+		DataDir:           t.TempDir(),
+		ElectionTimeout:   50 * time.Millisecond,
+		HeartbeatInterval: 10 * time.Millisecond,
+		RPCTimeout:        50 * time.Millisecond,
+	})
+}
